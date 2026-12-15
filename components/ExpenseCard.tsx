@@ -1,5 +1,6 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { useExpenses } from '@/hooks/useExpenses';
 import { Expense } from '@/types';
 import { formatCurrency } from '@/utils/formatters';
 import { StatusBadge } from './StatusBadge';
@@ -11,6 +12,23 @@ interface ExpenseCardProps {
 }
 
 export function ExpenseCard({ expense, onPress }: ExpenseCardProps) {
+  const { loadExpenseDetails } = useExpenses();
+  const [lineCountError, setLineCountError] = useState(false);
+
+  useEffect(() => {
+    if (expense.lineItemsLoaded) return;
+
+    let isCurrent = true;
+    setLineCountError(false);
+    loadExpenseDetails(expense.id).catch(() => {
+      if (isCurrent) setLineCountError(true);
+    });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [expense.id, expense.lineItemsLoaded, loadExpenseDetails]);
+
   return (
     <TouchableOpacity 
       style={styles.container}
@@ -54,10 +72,19 @@ export function ExpenseCard({ expense, onPress }: ExpenseCardProps) {
         <View style={styles.rightColumn}>
           <Text style={styles.totalPriceLabel}>Total Price</Text>
           <Text style={styles.costValue}>{formatCurrency(expense.cost)}</Text>
-          {expense.lineItems.length > 0 && (
+          {expense.lineItemsLoaded ? (
             <Text style={styles.lineItemCount}>
               {expense.lineItems.length} line item{expense.lineItems.length > 1 ? 's' : ''}
             </Text>
+          ) : lineCountError ? (
+            <Text style={styles.lineItemCountError}>Line count unavailable</Text>
+          ) : (
+            <ActivityIndicator
+              size="small"
+              color="#d7e4ef"
+              style={styles.lineCountLoading}
+              accessibilityLabel="Loading line item count"
+            />
           )}
         </View>
       </View>
@@ -155,6 +182,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#d7e4ef',
     textAlign: 'center',
+    marginTop: 8,
+  },
+  lineItemCountError: {
+    fontSize: 11,
+    color: '#ffd1cc',
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  lineCountLoading: {
     marginTop: 8,
   },
 });

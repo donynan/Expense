@@ -33,6 +33,7 @@ export interface Expense {
   dateSubmitted: string;
   comments: string;
   lineItems: LineItem[];
+  lineItemsLoaded?: boolean;
   recordStatus?: string;
   userId?: string;
 }

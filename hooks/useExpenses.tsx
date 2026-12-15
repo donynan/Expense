@@ -69,6 +69,12 @@ interface CreateExpenseInput {
   totalPrice: number;
 }
 
+type NewExpenseLine = Omit<LineItem, 'id'>;
+
+type SaveExpenseLineInput =
+  | { action: 'ADD'; lineItem: NewExpenseLine }
+  | { action: 'UPDATE'; lineItem: LineItem };
+
 type ManageExpenseCategoryInput =
   | { action: 'INSERT'; name: string }
   | { action: 'UPDATE'; id: string; name: string }
@@ -89,7 +95,7 @@ interface ExpenseContextValue {
   createExpense: (input: CreateExpenseInput) => Promise<void>;
   updateExpense: (updatedExpense: Expense) => Promise<void>;
   deleteExpense: (expenseId: string) => Promise<void>;
-  addLineItem: (expenseId: string, lineItem: LineItem) => Promise<void>;
+  addLineItem: (expenseId: string, lineItem: NewExpenseLine) => Promise<void>;
   deleteLineItem: (expenseId: string, lineId: string) => Promise<void>;
   updateLineItem: (expenseId: string, updatedLineItem: LineItem) => Promise<void>;
 }
@@ -112,6 +118,7 @@ function mapExpense(item: ExpenseApiItem): Expense {
     dateSubmitted: '',
     comments: '',
     lineItems: [],
+    lineItemsLoaded: false,
     recordStatus: item.Status || undefined,
     userId: item.UserID || undefined,
   };
@@ -143,11 +150,11 @@ function mapExpenseLine(item: ExpenseLineApiItem): LineItem {
 }
 
 async function saveExpenseLine(
-  action: 'ADD' | 'UPDATE',
   expenseId: string,
-  lineItem: LineItem,
+  input: SaveExpenseLineInput,
   token: string
 ): Promise<void> {
+  const { action, lineItem } = input;
   const response = await fetch(`${API_BASE_URL}/api/Expense/ManageExpenseLine`, {
     method: 'POST',
     headers: {
@@ -157,8 +164,12 @@ async function saveExpenseLine(
     },
     body: JSON.stringify({
       Action: action,
-      ExpenseLineId: lineItem.id,
-      ExpenseId: lineItem.expenseId || expenseId,
+      ...(input.action === 'UPDATE'
+        ? {
+            ExpenseLineId: input.lineItem.id,
+            ExpenseId: input.lineItem.expenseId || expenseId,
+          }
+        : {}),
       ExpenseName: lineItem.name || '',
       CategoryName: lineItem.category,
       CategoryId: lineItem.categoryId || '',
@@ -167,7 +178,11 @@ async function saveExpenseLine(
       Status: lineItem.status || 'Y',
       ExpenseDate: lineItem.date,
       LinePatternId: lineItem.linePatternId ?? 0,
-      ImageName: lineItem.imageUri ? lineItem.imageName || '' : '',
+      ImageName: action === 'ADD'
+        ? lineItem.imageName || ''
+        : lineItem.imageUri
+          ? lineItem.imageName || ''
+          : '',
       ImageURL: lineItem.imageUri || '',
     }),
   });
@@ -336,6 +351,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
           ? {
               ...expense,
               lineItems,
+              lineItemsLoaded: true,
               cost: totalAmount,
             }
           : expense
@@ -609,7 +625,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
     setExpenses(previous => previous.filter(expense => expense.id !== expenseId));
   };
 
-  const addLineItem = async (expenseId: string, lineItem: LineItem) => {
+  const addLineItem = async (expenseId: string, lineItem: NewExpenseLine) => {
     const savedAuth = await getAuthItemAsync('expense_auth');
     if (!savedAuth) {
       throw new Error('Your session has expired. Please sign in again.');
@@ -620,20 +636,8 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
       throw new Error('Your session has expired. Please sign in again.');
     }
 
-    await saveExpenseLine('ADD', expenseId, lineItem, auth.token);
-
-    setExpenses(previous =>
-      previous.map(expense => {
-        if (expense.id !== expenseId) return expense;
-
-        const lineItems = [...expense.lineItems, lineItem];
-        return {
-          ...expense,
-          lineItems,
-          cost: lineItems.reduce((sum, item) => sum + item.cost, 0),
-        };
-      })
-    );
+    await saveExpenseLine(expenseId, { action: 'ADD', lineItem }, auth.token);
+    await loadExpenseDetails(expenseId);
   };
 
   const deleteLineItem = async (expenseId: string, lineId: string) => {
@@ -705,7 +709,11 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
           lineItem.expenseId &&
           originalPatterns.get(lineItem.id) !== lineItem.linePatternId
         ) {
-          await saveExpenseLine('UPDATE', expenseId, lineItem, auth.token);
+          await saveExpenseLine(
+            expenseId,
+            { action: 'UPDATE', lineItem },
+            auth.token
+          );
         }
       }
     } catch (updateError) {
@@ -793,9 +801,11 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
             ...sortedLineItems.map(item => item.linePatternId ?? 0)
           ) + 1;
         await saveExpenseLine(
-          'UPDATE',
           expenseId,
-          { ...lineToMove, linePatternId: temporaryPosition },
+          {
+            action: 'UPDATE',
+            lineItem: { ...lineToMove, linePatternId: temporaryPosition },
+          },
           auth.token
         );
       }
@@ -815,11 +825,19 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
           });
 
         for (const lineItem of shiftedItems) {
-          await saveExpenseLine('UPDATE', expenseId, lineItem, auth.token);
+          await saveExpenseLine(
+            expenseId,
+            { action: 'UPDATE', lineItem },
+            auth.token
+          );
         }
       }
 
-      await saveExpenseLine('UPDATE', expenseId, lineToMove, auth.token);
+      await saveExpenseLine(
+        expenseId,
+        { action: 'UPDATE', lineItem: lineToMove },
+        auth.token
+      );
     } catch (updateError) {
       try {
         await loadExpenseDetails(expenseId);
