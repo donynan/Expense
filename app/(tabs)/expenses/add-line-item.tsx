@@ -8,19 +8,6 @@ import { ExpenseCategory, LineItem } from '@/types';
 import { NavigationHeader } from '@/components/NavigationHeader';
 import { DatePickerField } from '@/components/DatePickerField';
 
-const EXPENSE_LINE_IMAGE_BASE_URL =
-  'https://accmagickwoodssql.blob.core.windows.net/mg-documentstorage/PowerApps/Dev/Expences/';
-
-function getNextLineId(lineItems: LineItem[]): string {
-  const usedIds = new Set(lineItems.map(item => item.id.toUpperCase()));
-  let nextNumber = 1000;
-
-  while (usedIds.has(`L${nextNumber}`)) {
-    nextNumber += 1;
-  }
-  return `L${nextNumber}`;
-}
-
 function getNextLinePatternId(lineItems: LineItem[]): number {
   return lineItems.reduce(
     (highest, item) => Math.max(highest, item.linePatternId ?? 0),
@@ -31,7 +18,6 @@ function getNextLinePatternId(lineItems: LineItem[]): number {
 export default function AddLineItemScreen() {
   const { expenseId } = useLocalSearchParams<{ expenseId: string }>();
   const {
-    expenses,
     getExpenseById,
     addLineItem,
     loadExpenseCategories,
@@ -39,9 +25,6 @@ export default function AddLineItemScreen() {
   
   const expense = getExpenseById(expenseId || '');
   const nextLinePatternId = expense ? getNextLinePatternId(expense.lineItems) : 1;
-  const [lineId, setLineId] = useState(() =>
-    getNextLineId(expenses.flatMap(item => item.lineItems))
-  );
   
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -128,18 +111,6 @@ export default function AddLineItemScreen() {
   }
 
   const handleSave = async () => {
-    const normalizedLineId = lineId.trim().toUpperCase();
-    if (!/^L\d+$/.test(normalizedLineId)) {
-      Alert.alert('Error', 'Please enter a line ID in the format L1000');
-      return;
-    }
-    if (expenses.some(item =>
-      item.lineItems.some(lineItem => lineItem.id.toUpperCase() === normalizedLineId)
-    )) {
-      Alert.alert('Error', 'This line ID is already in use in the loaded expense lines');
-      return;
-    }
-
     if (!name.trim()) {
       Alert.alert('Error', 'Please enter an expense name');
       return;
@@ -184,13 +155,7 @@ export default function AddLineItemScreen() {
       Alert.alert('Error', 'Please enter an image name for the selected image');
       return;
     }
-    const imageUrl = imageUri
-      ? `${EXPENSE_LINE_IMAGE_BASE_URL}${safeImageName}_${normalizedLineId}.jpg`
-      : '';
-    
-    const newLineItem: LineItem = {
-      id: normalizedLineId,
-      expenseId: expense.id,
+    const newLineItem = {
       name: name.trim(),
       description: description.trim(),
       category: selectedCategory.name,
@@ -199,8 +164,7 @@ export default function AddLineItemScreen() {
       date: `${date.trim()}T00:00:00`,
       status: 'Y',
       linePatternId: nextLinePatternId,
-      imageName: imageUrl ? safeImageName : undefined,
-      imageUri: imageUrl || undefined,
+      imageName: imageUri ? safeImageName : undefined,
     };
     
     setIsSaving(true);
@@ -271,18 +235,6 @@ export default function AddLineItemScreen() {
       <Text style={styles.header}>Add Line Item to {expense.title}</Text>
       
       <View style={styles.form}>
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Expense Line ID</Text>
-          <TextInput
-            style={styles.input}
-            value={lineId}
-            onChangeText={value => setLineId(value.toUpperCase())}
-            autoCapitalize="characters"
-            placeholder="L1000"
-            accessibilityLabel="Generated expense line ID"
-          />
-        </View>
-
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Line Pattern ID</Text>
           <TextInput
@@ -377,7 +329,7 @@ export default function AddLineItemScreen() {
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Image</Text>
           <Text style={styles.imageHint}>
-            Image URL is generated from the image name and line ID.
+            The API assigns the line ID when this item is saved.
           </Text>
           {imageUri ? (
             <View>
