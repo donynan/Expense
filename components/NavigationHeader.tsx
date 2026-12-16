@@ -8,14 +8,20 @@ interface NavigationHeaderProps {
   title: string;
   onBack?: () => void;
   light?: boolean;
+  showBack?: boolean;
 }
 
-export function NavigationHeader({ title, onBack, light = false }: NavigationHeaderProps) {
+export function NavigationHeader({
+  title,
+  onBack,
+  light = false,
+  showBack = true,
+}: NavigationHeaderProps) {
   const handleBack = onBack ?? (() => {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace('/(tabs)');
+      router.replace('/expenses');
     }
   });
 
@@ -25,19 +31,21 @@ export function NavigationHeader({ title, onBack, light = false }: NavigationHea
       style={[styles.safeArea, light && styles.lightSafeArea]}
     >
       <View style={[styles.container, light && styles.lightContainer]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          hitSlop={8}
-          style={[styles.backButton, light && styles.lightBackButton]}
-          onPress={handleBack}
-        >
-          <Ionicons
-            name="arrow-back"
-            size={24}
-            color={light ? '#ffffff' : '#333333'}
-          />
-        </TouchableOpacity>
+        {showBack && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            hitSlop={8}
+            style={[styles.backButton, light && styles.lightBackButton]}
+            onPress={handleBack}
+          >
+            <Ionicons
+              name="arrow-back"
+              size={24}
+              color={light ? '#ffffff' : '#333333'}
+            />
+          </TouchableOpacity>
+        )}
         <View pointerEvents="none" style={styles.titleContainer}>
           <Text style={[styles.title, light && styles.lightTitle]} numberOfLines={1}>
             {title}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, Modal, TextInput, Alert, Image, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
@@ -10,6 +10,8 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { formatCurrency } from '@/utils/formatters';
 import { LineItem } from '@/types';
 import { DatePickerField } from '@/components/DatePickerField';
+import { useToast } from '@/components/ToastProvider';
+import { SwipeDismissSheet } from '@/components/SwipeDismissSheet';
 
 export default function ExpenseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,6 +23,7 @@ export default function ExpenseDetailScreen() {
     updateLineItem,
     deleteLineItem,
   } = useExpenses();
+  const showToast = useToast();
   const [isEditing, setIsEditing] = useState(false);
   const [isSavingExpense, setIsSavingExpense] = useState(false);
   const [title, setTitle] = useState('');
@@ -110,6 +113,7 @@ export default function ExpenseDetailScreen() {
         cost: parsedCost,
       });
       setIsEditing(false);
+      showToast('Expense updated successfully.');
     } catch (error) {
       Alert.alert(
         'Unable to update expense',
@@ -205,6 +209,7 @@ export default function ExpenseDetailScreen() {
 
     setIsSavingLineItem(true);
     try {
+      const positionChanged = editingLineItem.linePatternId !== newPosition;
       await updateLineItem(expense.id, {
         ...editingLineItem,
         name: lineName.trim(),
@@ -217,6 +222,11 @@ export default function ExpenseDetailScreen() {
         imageUri: lineImageUri,
       });
       setIsEditingLineItem(false);
+      showToast(
+        positionChanged
+          ? 'Expense line updated and reordered.'
+          : 'Expense line updated successfully.'
+      );
     } catch (error) {
       Alert.alert(
         'Unable to update line item',
@@ -236,6 +246,7 @@ export default function ExpenseDetailScreen() {
         ...lineItem,
         linePatternId: targetPosition,
       });
+      showToast('Expense line order updated.');
     } catch (error) {
       Alert.alert(
         'Unable to reorder expense lines',
@@ -277,6 +288,9 @@ export default function ExpenseDetailScreen() {
       ]
     );
   };
+
+  const closeExpenseEditor = useCallback(() => setIsEditing(false), []);
+  const closeLineItemEditor = useCallback(() => setIsEditingLineItem(false), []);
 
   const pickLineItemImage = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -396,80 +410,86 @@ export default function ExpenseDetailScreen() {
         onRequestClose={() => setIsEditing(false)}
       >
         <View style={styles.modalBackdrop}>
-          <ScrollView
+          <SwipeDismissSheet
             style={styles.modalCard}
-            contentContainerStyle={styles.modalContent}
-            keyboardShouldPersistTaps="handled"
+            disabled={isSavingExpense}
+            onDismiss={closeExpenseEditor}
           >
-            <Text style={styles.modalTitle}>Edit Expense</Text>
+            <ScrollView
+              style={styles.modalScrollView}
+              contentContainerStyle={styles.modalContent}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={styles.modalTitle}>Edit Expense</Text>
 
-            <Text style={styles.inputLabel}>Title</Text>
-            <TextInput style={styles.input} value={title} onChangeText={setTitle} />
+              <Text style={styles.inputLabel}>Title</Text>
+              <TextInput style={styles.input} value={title} onChangeText={setTitle} />
 
-            <Text style={styles.inputLabel}>Description</Text>
-            <TextInput
-              style={[styles.input, styles.multilineInput]}
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              numberOfLines={3}
-            />
+              <Text style={styles.inputLabel}>Description</Text>
+              <TextInput
+                style={[styles.input, styles.multilineInput]}
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                numberOfLines={3}
+              />
 
-            <Text style={styles.inputLabel}>Status</Text>
-            <View style={styles.statusOptions}>
-              {(['Y', 'N'] as const).map(option => (
+              <Text style={styles.inputLabel}>Status</Text>
+              <View style={styles.statusOptions}>
+                {(['Y', 'N'] as const).map(option => (
+                  <TouchableOpacity
+                    key={option}
+                    style={[styles.statusOption, recordStatus === option && styles.statusOptionActive]}
+                    onPress={() => setRecordStatus(option)}
+                  >
+                    <Text style={[styles.statusOptionText, recordStatus === option && styles.statusOptionTextActive]}>
+                      {option === 'Y' ? 'Y (Active)' : 'N (Inactive)'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.inputLabel}>Approval Status</Text>
+              <View style={styles.statusOptions}>
+                {(['OPEN', 'PENDING', 'APPROVED'] as const).map(option => (
+                  <TouchableOpacity
+                    key={option}
+                    style={[styles.statusOption, status === option && styles.statusOptionActive]}
+                    onPress={() => setStatus(option)}
+                  >
+                    <Text style={[styles.statusOptionText, status === option && styles.statusOptionTextActive]}>
+                      {option}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.inputLabel}>Total Price</Text>
+              <TextInput
+                style={styles.input}
+                value={cost}
+                onChangeText={setCost}
+                keyboardType="decimal-pad"
+              />
+
+              <View style={styles.modalActions}>
                 <TouchableOpacity
-                  key={option}
-                  style={[styles.statusOption, recordStatus === option && styles.statusOptionActive]}
-                  onPress={() => setRecordStatus(option)}
+                  style={[styles.modalButton, styles.cancelButton]}
+                  onPress={() => setIsEditing(false)}
+                  disabled={isSavingExpense}
                 >
-                  <Text style={[styles.statusOptionText, recordStatus === option && styles.statusOptionTextActive]}>
-                    {option === 'Y' ? 'Y (Active)' : 'N (Inactive)'}
-                  </Text>
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
                 </TouchableOpacity>
-              ))}
-            </View>
-
-            <Text style={styles.inputLabel}>Approval Status</Text>
-            <View style={styles.statusOptions}>
-              {(['OPEN', 'PENDING', 'APPROVED'] as const).map(option => (
                 <TouchableOpacity
-                  key={option}
-                  style={[styles.statusOption, status === option && styles.statusOptionActive]}
-                  onPress={() => setStatus(option)}
+                  style={[styles.modalButton, styles.saveButton, isSavingExpense && styles.disabledActionButton]}
+                  onPress={() => void saveChanges()}
+                  disabled={isSavingExpense}
                 >
-                  <Text style={[styles.statusOptionText, status === option && styles.statusOptionTextActive]}>
-                    {option}
-                  </Text>
+                  <Text style={styles.saveButtonText}>{isSavingExpense ? 'Saving...' : 'Save'}</Text>
                 </TouchableOpacity>
-              ))}
-            </View>
-
-            <Text style={styles.inputLabel}>Total Price</Text>
-            <TextInput
-              style={styles.input}
-              value={cost}
-              onChangeText={setCost}
-              keyboardType="decimal-pad"
-            />
-
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.cancelButton]}
-                onPress={() => setIsEditing(false)}
-                disabled={isSavingExpense}
-              >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.saveButton, isSavingExpense && styles.disabledActionButton]}
-                onPress={() => void saveChanges()}
-                disabled={isSavingExpense}
-              >
-                <Text style={styles.saveButtonText}>{isSavingExpense ? 'Saving...' : 'Save'}</Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
+              </View>
+            </ScrollView>
+          </SwipeDismissSheet>
         </View>
       </Modal>
 
@@ -480,80 +500,89 @@ export default function ExpenseDetailScreen() {
         onRequestClose={() => setIsEditingLineItem(false)}
       >
         <View style={styles.modalBackdrop}>
-          <ScrollView style={styles.lineItemModalCard} contentContainerStyle={styles.lineItemModalContent}>
-            <Text style={styles.modalTitle}>Edit Line Item</Text>
+          <SwipeDismissSheet
+            style={styles.lineItemModalCard}
+            disabled={isSavingLineItem}
+            onDismiss={closeLineItemEditor}
+          >
+            <ScrollView
+              style={styles.modalScrollView}
+              contentContainerStyle={styles.lineItemModalContent}
+            >
+              <Text style={styles.modalTitle}>Edit Line Item</Text>
 
-            <Text style={styles.inputLabel}>Expense Name</Text>
-            <TextInput style={styles.input} value={lineName} onChangeText={setLineName} />
+              <Text style={styles.inputLabel}>Expense Name</Text>
+              <TextInput style={styles.input} value={lineName} onChangeText={setLineName} />
 
-            <Text style={styles.inputLabel}>Description</Text>
-            <TextInput style={styles.input} value={lineDescription} onChangeText={setLineDescription} />
+              <Text style={styles.inputLabel}>Description</Text>
+              <TextInput style={styles.input} value={lineDescription} onChangeText={setLineDescription} />
 
-            <Text style={styles.inputLabel}>Category</Text>
-            <TextInput style={styles.input} value={lineCategory} onChangeText={setLineCategory} />
+              <Text style={styles.inputLabel}>Category</Text>
+              <TextInput style={styles.input} value={lineCategory} onChangeText={setLineCategory} />
 
-            <Text style={styles.inputLabel}>Category ID</Text>
-            <TextInput style={styles.input} value={lineCategoryId} onChangeText={setLineCategoryId} />
+              <Text style={styles.inputLabel}>Category ID</Text>
+              <TextInput style={styles.input} value={lineCategoryId} onChangeText={setLineCategoryId} />
 
-            <Text style={styles.inputLabel}>Cost</Text>
-            <TextInput style={styles.input} value={lineCost} onChangeText={setLineCost} keyboardType="numeric" />
+              <Text style={styles.inputLabel}>Cost</Text>
+              <TextInput style={styles.input} value={lineCost} onChangeText={setLineCost} keyboardType="numeric" />
 
-            <Text style={styles.inputLabel}>Line Pattern ID / Position</Text>
-            <TextInput
-              style={styles.input}
-              value={linePatternId}
-              onChangeText={setLinePatternId}
-              keyboardType="number-pad"
-              placeholder={`Enter a position from 1 to ${expense.lineItems.length}`}
-            />
-            <Text style={styles.positionHint}>
-              Moving this line shifts the other lines and keeps the list positions unique.
-            </Text>
+              <Text style={styles.inputLabel}>Line Pattern ID / Position</Text>
+              <TextInput
+                style={styles.input}
+                value={linePatternId}
+                onChangeText={setLinePatternId}
+                keyboardType="number-pad"
+                placeholder={`Enter a position from 1 to ${expense.lineItems.length}`}
+              />
+              <Text style={styles.positionHint}>
+                Moving this line shifts the other lines and keeps the list positions unique.
+              </Text>
 
-            <Text style={styles.inputLabel}>Date</Text>
-            <DatePickerField value={lineDate} onChange={setLineDate} />
+              <Text style={styles.inputLabel}>Date</Text>
+              <DatePickerField value={lineDate} onChange={setLineDate} />
 
-            <Text style={styles.inputLabel}>Receipt Image</Text>
-            {lineImageUri ? (
-              <View>
-                <Image source={{ uri: lineImageUri }} style={styles.lineItemImagePreview} resizeMode="cover" />
-                <View style={styles.imageEditActions}>
+              <Text style={styles.inputLabel}>Receipt Image</Text>
+              {lineImageUri ? (
+                <View>
+                  <Image source={{ uri: lineImageUri }} style={styles.lineItemImagePreview} resizeMode="cover" />
+                  <View style={styles.imageEditActions}>
+                    <TouchableOpacity style={styles.imageEditButton} onPress={pickLineItemImage}>
+                      <Text style={styles.imageEditButtonText}>Replace</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.imageEditButton} onPress={() => setLineImageUri(undefined)}>
+                      <Text style={styles.removeImageText}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.lineItemImageActions}>
                   <TouchableOpacity style={styles.imageEditButton} onPress={pickLineItemImage}>
-                    <Text style={styles.imageEditButtonText}>Replace</Text>
+                    <Text style={styles.imageEditButtonText}>Choose Photo</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.imageEditButton} onPress={() => setLineImageUri(undefined)}>
-                    <Text style={styles.removeImageText}>Remove</Text>
+                  <TouchableOpacity style={styles.imageEditButton} onPress={takeLineItemPhoto}>
+                    <Text style={styles.imageEditButtonText}>Take Photo</Text>
                   </TouchableOpacity>
                 </View>
-              </View>
-            ) : (
-              <View style={styles.lineItemImageActions}>
-                <TouchableOpacity style={styles.imageEditButton} onPress={pickLineItemImage}>
-                  <Text style={styles.imageEditButtonText}>Choose Photo</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.imageEditButton} onPress={takeLineItemPhoto}>
-                  <Text style={styles.imageEditButtonText}>Take Photo</Text>
-                </TouchableOpacity>
-              </View>
-            )}
+              )}
 
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.cancelButton]}
-                onPress={() => setIsEditingLineItem(false)}
-                disabled={isSavingLineItem}
-              >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.saveButton]}
-                onPress={() => void saveLineItemChanges()}
-                disabled={isSavingLineItem}
-              >
-                <Text style={styles.saveButtonText}>{isSavingLineItem ? 'Saving...' : 'Save'}</Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  style={[styles.modalButton, styles.cancelButton]}
+                  onPress={() => setIsEditingLineItem(false)}
+                  disabled={isSavingLineItem}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modalButton, styles.saveButton]}
+                  onPress={() => void saveLineItemChanges()}
+                  disabled={isSavingLineItem}
+                >
+                  <Text style={styles.saveButtonText}>{isSavingLineItem ? 'Saving...' : 'Save'}</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </SwipeDismissSheet>
         </View>
       </Modal>
 
@@ -733,6 +762,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
+  },
+  modalScrollView: {
+    flexShrink: 1,
   },
   modalContent: {
     padding: 20,

@@ -15,9 +15,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useExpenses } from '@/hooks/useExpenses';
 import { ExpenseCategory } from '@/types';
 import { NavigationHeader } from '@/components/NavigationHeader';
+import { useToast } from '@/components/ToastProvider';
 
 export default function ManageCategoriesScreen() {
   const { loadExpenseCategories, manageExpenseCategory } = useExpenses();
+  const showToast = useToast();
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [categoryName, setCategoryName] = useState('');
   const [editingCategory, setEditingCategory] = useState<ExpenseCategory | null>(null);
@@ -54,6 +56,7 @@ export default function ManageCategoriesScreen() {
       await manageExpenseCategory({ action: 'INSERT', name: trimmedName });
       setCategoryName('');
       await refreshCategories();
+      showToast('Category added successfully.');
     } catch (saveError) {
       Alert.alert(
         'Unable to add category',
@@ -86,6 +89,7 @@ export default function ManageCategoriesScreen() {
       });
       setEditingCategory(null);
       await refreshCategories();
+      showToast('Category updated successfully.');
     } catch (saveError) {
       Alert.alert(
         'Unable to update category',

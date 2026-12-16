@@ -14,6 +14,7 @@ import {
 import { router } from 'expo-router';
 import { setAuthItemAsync } from '@/utils/authStorage';
 import {
+  ArrowLeft,
   ArrowRight,
   Eye,
   EyeOff,
@@ -29,6 +30,14 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+
+  const handleBackToLanding = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace('/');
+  };
 
   const handleLogin = async () => {
     const normalizedEmail = email.trim();
@@ -87,7 +96,7 @@ export default function LoginScreen() {
         })
       );
 
-      router.replace('/(tabs)');
+      router.replace('/expenses');
     } catch (error) {
       Alert.alert(
         'Connection error',
@@ -109,6 +118,19 @@ export default function LoginScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.shell}>
+            <Pressable
+              onPress={handleBackToLanding}
+              style={({ pressed }) => [
+                styles.backButton,
+                pressed && styles.backButtonPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Back to landing page"
+            >
+              <ArrowLeft size={18} color="#0878c9" />
+              <Text style={styles.backButtonText}>Back</Text>
+            </Pressable>
+
             <View style={styles.brandRow}>
               <View style={styles.logoMark}>
                 <ReceiptText size={26} color="#ffffff" strokeWidth={2.2} />
@@ -214,7 +236,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   keyboardView: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#e6f0fa',
   },
   scrollContent: {
     flexGrow: 1,
@@ -226,6 +248,25 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 460,
     alignSelf: 'center',
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 14,
+    borderRadius: 10,
+    backgroundColor: '#e6f0fa',
+  },
+  backButtonPressed: {
+    opacity: 0.75,
+  },
+  backButtonText: {
+    marginLeft: 6,
+    color: '#0878c9',
+    fontSize: 13,
+    fontWeight: '700',
   },
   brandRow: {
     flexDirection: 'row',
@@ -249,7 +290,7 @@ const styles = StyleSheet.create({
   brandName: {
     fontSize: 21,
     fontWeight: '800',
-    color: '#333333',
+    color: '#17324d',
   },
   formCard: {
     borderRadius: 16,
@@ -266,7 +307,7 @@ const styles = StyleSheet.create({
   welcomeTitle: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#333333',
+    color: '#17324d',
   },
   welcomeSubtitle: {
     marginTop: 5,

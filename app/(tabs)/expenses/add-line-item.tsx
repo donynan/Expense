@@ -7,6 +7,7 @@ import { useExpenses } from '@/hooks/useExpenses';
 import { ExpenseCategory, LineItem } from '@/types';
 import { NavigationHeader } from '@/components/NavigationHeader';
 import { DatePickerField } from '@/components/DatePickerField';
+import { useToast } from '@/components/ToastProvider';
 
 function getNextLinePatternId(lineItems: LineItem[]): number {
   return lineItems.reduce(
@@ -22,6 +23,7 @@ export default function AddLineItemScreen() {
     addLineItem,
     loadExpenseCategories,
   } = useExpenses();
+  const showToast = useToast();
   
   const expense = getExpenseById(expenseId || '');
   const nextLinePatternId = expense ? getNextLinePatternId(expense.lineItems) : 1;
@@ -170,6 +172,7 @@ export default function AddLineItemScreen() {
     setIsSaving(true);
     try {
       await addLineItem(expense.id, newLineItem);
+      showToast('Expense line added successfully.');
       router.back();
     } catch (error) {
       Alert.alert(

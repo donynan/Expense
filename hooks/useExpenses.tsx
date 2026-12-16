@@ -757,7 +757,6 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
     }
 
     const currentPosition =
-      currentLineItem.linePatternId ??
       sortedLineItems.findIndex(item => item.id === updatedLineItem.id) + 1;
     const targetPosition = updatedLineItem.linePatternId ?? currentPosition;
     if (!Number.isInteger(targetPosition) || targetPosition < 1 || targetPosition > sortedLineItems.length) {

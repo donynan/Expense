@@ -3,10 +3,12 @@ import { BackHandler, View, Text, StyleSheet, TextInput, TouchableOpacity, Scrol
 import { router, useFocusEffect } from 'expo-router';
 import { useExpenses } from '@/hooks/useExpenses';
 import { NavigationHeader } from '@/components/NavigationHeader';
+import { useToast } from '@/components/ToastProvider';
 import { ExpenseStatus } from '@/types';
 
 export default function AddExpenseScreen() {
   const { createExpense, currentUserId, isLoading } = useExpenses();
+  const showToast = useToast();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -55,6 +57,7 @@ export default function AddExpenseScreen() {
         approvalStatus,
         totalPrice: parsedTotalPrice,
       });
+      showToast('Expense added successfully.');
       router.replace('/expenses');
     } catch (error) {
       Alert.alert(

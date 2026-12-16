@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl } from 'react-native';
+import { Alert, View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl } from 'react-native';
 import { router } from 'expo-router';
+import { LogOut } from 'lucide-react-native';
 import { useExpenses } from '@/hooks/useExpenses';
 import { ExpenseCard } from '@/components/ExpenseCard';
 import { FilterButtons } from '@/components/FilterButtons';
 import { Ionicons } from '@expo/vector-icons';
 import { NavigationHeader } from '@/components/NavigationHeader';
 import { formatCurrency } from '@/utils/formatters';
+import { deleteAuthItemAsync } from '@/utils/authStorage';
 
 // ...imports remain unchanged
 
@@ -15,6 +17,15 @@ export default function ExpensesScreen() {
   const [filter, setFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [newestFirst, setNewestFirst] = useState(true);
+
+  const handleLogout = async () => {
+    try {
+      await deleteAuthItemAsync('expense_auth');
+      router.replace('/login');
+    } catch {
+      Alert.alert('Unable to log out', 'Please try again.');
+    }
+  };
 
   const parseSubmittedDate = (value: string) => {
     const match = value.match(
@@ -69,32 +80,35 @@ export default function ExpensesScreen() {
 
   return (
     <View style={styles.container}>
-      <NavigationHeader
-        title="My Expenses"
-        onBack={() => router.replace('/(tabs)')}
-      />
+      <NavigationHeader title="My Expenses" showBack={false} />
 
       {/* Header */}
       <View style={styles.headerContainer}>
         <Text style={styles.headerText}>My Expense</Text>
-
-
-     
+        <TouchableOpacity
+          style={styles.logoutButton}
+          onPress={() => void handleLogout()}
+          accessibilityRole="button"
+          accessibilityLabel="Sign out"
+        >
+          <LogOut size={17} color="#0078d4" />
+          <Text style={styles.logoutText}>Sign out</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Summary Boxes */}
       <View style={styles.summaryContainer}>
-        <View style={styles.summaryBox}>
-          <Text style={styles.summaryTitle}>Open ({openSummary.count})</Text>
-          <Text style={styles.summaryAmount}>{formatCurrency(openSummary.total)}</Text>
+        <View style={[styles.summaryBox, styles.openSummaryBox]}>
+          <Text style={[styles.summaryTitle, styles.openSummaryText]}>Open ({openSummary.count})</Text>
+          <Text style={[styles.summaryAmount, styles.openSummaryText]}>{formatCurrency(openSummary.total)}</Text>
         </View>
-        <View style={styles.summaryBox}>
-          <Text style={styles.summaryTitle}>Pending ({pendingSummary.count})</Text>
-          <Text style={styles.summaryAmount}>{formatCurrency(pendingSummary.total)}</Text>
+        <View style={[styles.summaryBox, styles.pendingSummaryBox]}>
+          <Text style={[styles.summaryTitle, styles.pendingSummaryText]}>Pending ({pendingSummary.count})</Text>
+          <Text style={[styles.summaryAmount, styles.pendingSummaryText]}>{formatCurrency(pendingSummary.total)}</Text>
         </View>
-        <View style={styles.summaryBox}>
-          <Text style={styles.summaryTitle}>Approved ({approvedSummary.count})</Text>
-          <Text style={styles.summaryAmount}>{formatCurrency(approvedSummary.total)}</Text>
+        <View style={[styles.summaryBox, styles.approvedSummaryBox]}>
+          <Text style={[styles.summaryTitle, styles.approvedSummaryText]}>Approved ({approvedSummary.count})</Text>
+          <Text style={[styles.summaryAmount, styles.approvedSummaryText]}>{formatCurrency(approvedSummary.total)}</Text>
         </View>
       </View>
 
@@ -195,6 +209,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#000',
   },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#fff',
+  },
+  logoutText: {
+    color: '#0078d4',
+    fontSize: 13,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
   iconButton: {
     marginLeft: 10,
   },
@@ -204,12 +232,29 @@ const styles = StyleSheet.create({
     marginVertical: 10,
   },
   summaryBox: {
-    backgroundColor: '#F0F0F0',
     padding: 10,
     borderRadius: 8,
     alignItems: 'center',
     flex: 1,
     marginHorizontal: 4,
+  },
+  openSummaryBox: {
+    backgroundColor: '#e6f0fa',
+  },
+  pendingSummaryBox: {
+    backgroundColor: '#fff4e5',
+  },
+  approvedSummaryBox: {
+    backgroundColor: '#e6f9ee',
+  },
+  openSummaryText: {
+    color: '#0078d4',
+  },
+  pendingSummaryText: {
+    color: '#a86400',
+  },
+  approvedSummaryText: {
+    color: '#218346',
   },
   summaryTitle: {
     color: '#888',
