@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 interface NavigationHeaderProps {
   title: string;
   onBack?: () => void;
+  onClose?: () => void;
   light?: boolean;
   showBack?: boolean;
 }
@@ -14,6 +15,7 @@ interface NavigationHeaderProps {
 export function NavigationHeader({
   title,
   onBack,
+  onClose,
   light = false,
   showBack = true,
 }: NavigationHeaderProps) {
@@ -51,6 +53,21 @@ export function NavigationHeader({
             {title}
           </Text>
         </View>
+        {onClose && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={8}
+            style={[styles.closeButton, light && styles.lightCloseButton]}
+            onPress={onClose}
+          >
+            <Ionicons
+              name="close"
+              size={24}
+              color={light ? '#ffffff' : '#333333'}
+            />
+          </TouchableOpacity>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -86,6 +103,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0f6fc',
   },
   lightBackButton: {
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  closeButton: {
+    width: 40,
+    height: 40,
+    marginLeft: 'auto',
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f0f6fc',
+  },
+  lightCloseButton: {
     backgroundColor: 'rgba(255,255,255,0.15)',
   },
   titleContainer: {

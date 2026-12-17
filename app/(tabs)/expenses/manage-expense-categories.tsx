@@ -12,10 +12,10 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useExpenses } from '@/hooks/useExpenses';
+import { useExpenses } from '@/hooks/expenses/useExpenses';
 import { ExpenseCategory } from '@/types';
-import { NavigationHeader } from '@/components/NavigationHeader';
-import { useToast } from '@/components/ToastProvider';
+import { NavigationHeader } from '@/components/common/NavigationHeader';
+import { useToast } from '@/components/common/ToastProvider';
 
 export default function ManageCategoriesScreen() {
   const { loadExpenseCategories, manageExpenseCategory } = useExpenses();

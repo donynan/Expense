@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { useExpenses } from '@/hooks/useExpenses';
+import { useExpenses } from '@/hooks/expenses/useExpenses';
 import { Expense } from '@/types';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency } from '@/utils/expense/formatters';
 import { StatusBadge } from './StatusBadge';
 import { Ionicons } from '@expo/vector-icons';
+
+const LINE_COUNT_RETRY_DELAYS_MS = [500, 1500];
 
 interface ExpenseCardProps {
   expense: Expense;
@@ -14,20 +16,36 @@ interface ExpenseCardProps {
 export function ExpenseCard({ expense, onPress }: ExpenseCardProps) {
   const { loadExpenseDetails } = useExpenses();
   const [lineCountError, setLineCountError] = useState(false);
+  const [retryRequest, setRetryRequest] = useState(0);
 
   useEffect(() => {
     if (expense.lineItemsLoaded) return;
 
     let isCurrent = true;
     setLineCountError(false);
-    loadExpenseDetails(expense.id).catch(() => {
-      if (isCurrent) setLineCountError(true);
-    });
+    const loadLineCount = async () => {
+      for (let attempt = 0; attempt <= LINE_COUNT_RETRY_DELAYS_MS.length; attempt += 1) {
+        if (!isCurrent) return;
+
+        try {
+          await loadExpenseDetails(expense.id);
+          return;
+        } catch {
+          if (attempt === LINE_COUNT_RETRY_DELAYS_MS.length) {
+            if (isCurrent) setLineCountError(true);
+            return;
+          }
+
+          await new Promise(resolve => setTimeout(resolve, LINE_COUNT_RETRY_DELAYS_MS[attempt]));
+        }
+      }
+    };
+    void loadLineCount();
 
     return () => {
       isCurrent = false;
     };
-  }, [expense.id, expense.lineItemsLoaded, loadExpenseDetails]);
+  }, [expense.id, expense.lineItemsLoaded, loadExpenseDetails, retryRequest]);
 
   return (
     <TouchableOpacity 
@@ -77,7 +95,17 @@ export function ExpenseCard({ expense, onPress }: ExpenseCardProps) {
               {expense.lineItems.length} line item{expense.lineItems.length > 1 ? 's' : ''}
             </Text>
           ) : lineCountError ? (
-            <Text style={styles.lineItemCountError}>Line count unavailable</Text>
+            <Text
+              style={styles.lineItemCountError}
+              onPress={(event) => {
+                event.stopPropagation();
+                setRetryRequest(request => request + 1);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading line item count"
+            >
+              Line count unavailable - Tap to retry
+            </Text>
           ) : (
             <ActivityIndicator
               size="small"
@@ -105,8 +133,11 @@ const styles = StyleSheet.create({
     width: '100%',
     minHeight: 24,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    columnGap: 8,
+    rowGap: 6,
   },
   dateRow: {
     flexDirection: 'row',
@@ -114,19 +145,25 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   statusContainer: {
-    flexShrink: 0,
+    flexShrink: 1,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    rowGap: 4,
   },
   fieldLabel: {
     color: '#d7e4ef',
     fontSize: 11,
     marginRight: 6,
+    flexShrink: 1,
   },
   recordStatus: {
     color: '#fff',
     fontSize: 12,
-    marginLeft: 8,
+    marginLeft: 0,
+    marginRight: 16,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   dateText: {
     color: '#fff',
@@ -189,6 +226,8 @@ const styles = StyleSheet.create({
     color: '#ffd1cc',
     textAlign: 'center',
     marginTop: 8,
+    flexShrink: 1,
+    textDecorationLine: 'underline',
   },
   lineCountLoading: {
     marginTop: 8,

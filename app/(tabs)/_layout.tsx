@@ -1,9 +1,9 @@
 import { Tabs } from 'expo-router';
 import { List, Plus } from 'lucide-react-native';
-import { ExpenseProvider } from '@/hooks/useExpenses';
-import { ToastProvider } from '@/components/ToastProvider';
+import { ExpenseProvider } from '@/hooks/expenses/useExpenses';
+import { ToastProvider } from '@/components/common/ToastProvider';
 
-export default function TabLayout() {
+export default function ExpenseTabsLayout() {
   return (
     <ToastProvider>
       <ExpenseProvider>
@@ -34,7 +34,7 @@ export default function TabLayout() {
             }}
           />
           <Tabs.Screen
-            name="add-expense"
+            name="create-expense"
             options={{
               title: 'New',
               tabBarIcon: ({ color, size }) => <Plus size={size} color={color} />,

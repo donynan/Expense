@@ -1,9 +1,9 @@
 import React, { useCallback, useState } from 'react';
 import { BackHandler, View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { useExpenses } from '@/hooks/useExpenses';
-import { NavigationHeader } from '@/components/NavigationHeader';
-import { useToast } from '@/components/ToastProvider';
+import { useExpenses } from '@/hooks/expenses/useExpenses';
+import { NavigationHeader } from '@/components/common/NavigationHeader';
+import { useToast } from '@/components/common/ToastProvider';
 import { ExpenseStatus } from '@/types';
 
 export default function AddExpenseScreen() {

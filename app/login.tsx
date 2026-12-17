@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { setAuthItemAsync } from '@/utils/authStorage';
+import { setAuthItemAsync } from '@/utils/auth/authStorage';
 import {
   ArrowLeft,
   ArrowRight,

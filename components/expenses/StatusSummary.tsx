@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Expense } from '@/types';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency } from '@/utils/expense/formatters';
 
 interface StatusSummaryProps {
   totals: { OPEN: number; PENDING: number; APPROVED: number };

@@ -1,5 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { deleteAuthItemAsync, getAuthItemAsync } from '@/utils/authStorage';
+import { deleteAuthItemAsync, getAuthItemAsync } from '@/utils/auth/authStorage';
+import {
+  normalizeLinePatternIds,
+  sortLineItemsByPattern,
+} from '@/utils/expense/sortLineItems';
 import type { Expense, ExpenseCategory, ExpenseStatus, LineItem } from '@/types';
 
 const API_BASE_URL = 'https://qmswebapi-uat-fne9cuc8hkg9grep.northcentralus-01.azurewebsites.net';
@@ -164,10 +168,10 @@ async function saveExpenseLine(
     },
     body: JSON.stringify({
       Action: action,
+      ExpenseId: expenseId,
       ...(input.action === 'UPDATE'
         ? {
             ExpenseLineId: input.lineItem.id,
-            ExpenseId: input.lineItem.expenseId || expenseId,
           }
         : {}),
       ExpenseName: lineItem.name || '',
@@ -344,7 +348,45 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
       throw new Error('The expense service returned an invalid total amount.');
     }
 
-    const lineItems = (result.Data.ExpenseLines || []).map(mapExpenseLine);
+    const loadedLineItems = (result.Data.ExpenseLines || []).map(mapExpenseLine);
+    const lineItems = normalizeLinePatternIds(loadedLineItems);
+    const originalPatterns = new Map(
+      loadedLineItems.map(lineItem => [lineItem.id, lineItem.linePatternId])
+    );
+    const changedLineItems = lineItems.filter(
+      lineItem => originalPatterns.get(lineItem.id) !== lineItem.linePatternId
+    );
+
+    if (changedLineItems.length > 0) {
+      const temporaryStart =
+        Math.max(
+          loadedLineItems.length,
+          ...loadedLineItems.map(lineItem => lineItem.linePatternId ?? 0)
+        ) + 1;
+
+      for (const [index, lineItem] of changedLineItems.entries()) {
+        await saveExpenseLine(
+          expenseId,
+          {
+            action: 'UPDATE',
+            lineItem: {
+              ...lineItem,
+              linePatternId: temporaryStart + index,
+            },
+          },
+          auth.token
+        );
+      }
+
+      for (const lineItem of changedLineItems) {
+        await saveExpenseLine(
+          expenseId,
+          { action: 'UPDATE', lineItem },
+          auth.token
+        );
+      }
+    }
+
     setExpenses(previous =>
       previous.map(expense =>
         expense.id === expenseId
@@ -745,12 +787,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
   const updateLineItem = async (expenseId: string, updatedLineItem: LineItem) => {
     const currentExpense = expenses.find(expense => expense.id === expenseId);
     const currentLineItems = currentExpense?.lineItems || [updatedLineItem];
-    const sortedLineItems = [...currentLineItems].sort((a, b) => {
-      const positionDifference =
-        (a.linePatternId ?? Number.MAX_SAFE_INTEGER) -
-        (b.linePatternId ?? Number.MAX_SAFE_INTEGER);
-      return positionDifference || a.id.localeCompare(b.id);
-    });
+    const sortedLineItems = sortLineItemsByPattern(currentLineItems);
     const currentLineItem = sortedLineItems.find(item => item.id === updatedLineItem.id);
     if (!currentLineItem) {
       throw new Error('The expense line is no longer available. Refresh the expense and try again.');

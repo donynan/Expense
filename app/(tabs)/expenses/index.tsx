@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { Alert, View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl } from 'react-native';
 import { router } from 'expo-router';
 import { LogOut } from 'lucide-react-native';
-import { useExpenses } from '@/hooks/useExpenses';
-import { ExpenseCard } from '@/components/ExpenseCard';
-import { FilterButtons } from '@/components/FilterButtons';
+import { useExpenses } from '@/hooks/expenses/useExpenses';
+import { ExpenseCard } from '@/components/expenses/ExpenseCard';
+import { FilterButtons } from '@/components/expenses/FilterButtons';
 import { Ionicons } from '@expo/vector-icons';
-import { NavigationHeader } from '@/components/NavigationHeader';
-import { formatCurrency } from '@/utils/formatters';
-import { deleteAuthItemAsync } from '@/utils/authStorage';
+import { NavigationHeader } from '@/components/common/NavigationHeader';
+import { formatCurrency } from '@/utils/expense/formatters';
+import { deleteAuthItemAsync } from '@/utils/auth/authStorage';
 
 // ...imports remain unchanged
 
@@ -155,7 +155,7 @@ export default function ExpensesScreen() {
         renderItem={({ item }) => (
           <ExpenseCard
             expense={item}
-            onPress={() => router.push(`/expenses/details?id=${item.id}`)}
+            onPress={() => router.push(`/expenses/expense-details?id=${item.id}`)}
           />
         )}
         contentContainerStyle={styles.listContent}
@@ -181,7 +181,7 @@ export default function ExpensesScreen() {
 
       <TouchableOpacity
         style={styles.addButton}
-        onPress={() => router.push('/add-expense')}
+        onPress={() => router.push('/create-expense')}
         accessibilityRole="button"
         accessibilityLabel="Create expense"
       >

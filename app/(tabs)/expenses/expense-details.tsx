@@ -1,17 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, Modal, TextInput, Alert, Image, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, Modal, TextInput, Alert, Image, ActivityIndicator, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { useExpenses } from '@/hooks/useExpenses';
-import { LineItemCard } from '@/components/LineItemCard';
-import { NavigationHeader } from '@/components/NavigationHeader';
-import { StatusBadge } from '@/components/StatusBadge';
-import { formatCurrency } from '@/utils/formatters';
-import { LineItem } from '@/types';
-import { DatePickerField } from '@/components/DatePickerField';
-import { useToast } from '@/components/ToastProvider';
-import { SwipeDismissSheet } from '@/components/SwipeDismissSheet';
+import { useExpenses } from '@/hooks/expenses/useExpenses';
+import { LineItemCard } from '@/components/expenses/LineItemCard';
+import { NavigationHeader } from '@/components/common/NavigationHeader';
+import { StatusBadge } from '@/components/expenses/StatusBadge';
+import { formatCurrency } from '@/utils/expense/formatters';
+import { ExpenseCategory, LineItem } from '@/types';
+import { DatePickerField } from '@/components/common/DatePickerField';
+import { useToast } from '@/components/common/ToastProvider';
+import { SwipeDismissSheet } from '@/components/common/SwipeDismissSheet';
+import {
+  sortLineItemsBy,
+  sortLineItemsByPattern,
+  type LineItemSortField,
+  type SortDirection,
+} from '@/utils/expense/sortLineItems';
 
 export default function ExpenseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,6 +28,7 @@ export default function ExpenseDetailScreen() {
     deleteExpense,
     updateLineItem,
     deleteLineItem,
+    loadExpenseCategories,
   } = useExpenses();
   const showToast = useToast();
   const [isEditing, setIsEditing] = useState(false);
@@ -38,6 +45,11 @@ export default function ExpenseDetailScreen() {
   const [lineDescription, setLineDescription] = useState('');
   const [lineCategory, setLineCategory] = useState('');
   const [lineCategoryId, setLineCategoryId] = useState('');
+  const [categories, setCategories] = useState<ExpenseCategory[]>([]);
+  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
+  const [hoveredCategoryId, setHoveredCategoryId] = useState<string | null>(null);
   const [lineCost, setLineCost] = useState('');
   const [linePatternId, setLinePatternId] = useState('');
   const [lineDate, setLineDate] = useState('');
@@ -46,8 +58,28 @@ export default function ExpenseDetailScreen() {
   const [movingLineItemId, setMovingLineItemId] = useState<string | null>(null);
   const [deletingLineItemId, setDeletingLineItemId] = useState<string | null>(null);
   const [lineItemsError, setLineItemsError] = useState<string | null>(null);
+  const [sortField, setSortField] = useState<LineItemSortField | 'pattern'>('date');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
 
   const expense = getExpenseById(id || '');
+
+  const refreshCategories = useCallback(async () => {
+    setIsLoadingCategories(true);
+    setCategoryError(null);
+    try {
+      setCategories(await loadExpenseCategories());
+    } catch (error) {
+      setCategoryError(
+        error instanceof Error ? error.message : 'Unable to load expense categories.'
+      );
+    } finally {
+      setIsLoadingCategories(false);
+    }
+  }, [loadExpenseCategories]);
+
+  useEffect(() => {
+    void refreshCategories();
+  }, [refreshCategories]);
 
   useEffect(() => {
     if (!id) return;
@@ -166,6 +198,7 @@ export default function ExpenseDetailScreen() {
     setLinePatternId(String(lineItem.linePatternId ?? 1));
     setLineDate(lineItem.date.slice(0, 10));
     setLineImageUri(lineItem.imageUri);
+    setIsCategoryPickerOpen(false);
     setIsEditingLineItem(true);
   };
 
@@ -246,6 +279,8 @@ export default function ExpenseDetailScreen() {
         ...lineItem,
         linePatternId: targetPosition,
       });
+      setSortField('pattern');
+      setSortDirection('asc');
       showToast('Expense line order updated.');
     } catch (error) {
       Alert.alert(
@@ -256,6 +291,27 @@ export default function ExpenseDetailScreen() {
       setMovingLineItemId(null);
     }
   };
+
+  const handleSort = (field: LineItemSortField | 'pattern') => {
+    if (field === 'pattern') {
+      setSortField('pattern');
+      setSortDirection('asc');
+      return;
+    }
+
+    if (sortField === field) {
+      setSortDirection(current => current === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  const sortedLineItems = expense
+    ? sortField === 'pattern'
+      ? sortLineItemsByPattern(expense.lineItems)
+      : sortLineItemsBy(expense.lineItems, sortField, sortDirection)
+    : [];
 
   const handleDeleteLineItem = async (lineItem: LineItem) => {
     if (!expense || movingLineItemId || deletingLineItemId || isSavingLineItem) return;
@@ -396,7 +452,7 @@ export default function ExpenseDetailScreen() {
       <TouchableOpacity
         style={[styles.addLineButton, (isLoadingLines || lineItemsError) && styles.disabledAddLineButton]}
         disabled={isLoadingLines || Boolean(lineItemsError)}
-        onPress={() => router.push(`/expenses/add-line-item?expenseId=${expense.id}`)}
+        onPress={() => router.push(`/expenses/add-expense-line-item?expenseId=${expense.id}`)}
       >
         <Ionicons name="add" size={20} color="#0078d4" />
         <Text style={styles.addLineButtonText}>Add new line item</Text>
@@ -518,10 +574,56 @@ export default function ExpenseDetailScreen() {
               <TextInput style={styles.input} value={lineDescription} onChangeText={setLineDescription} />
 
               <Text style={styles.inputLabel}>Category</Text>
-              <TextInput style={styles.input} value={lineCategory} onChangeText={setLineCategory} />
-
-              <Text style={styles.inputLabel}>Category ID</Text>
-              <TextInput style={styles.input} value={lineCategoryId} onChangeText={setLineCategoryId} />
+              <TouchableOpacity
+                style={styles.categorySelector}
+                onPress={() => setIsCategoryPickerOpen(current => !current)}
+                disabled={isLoadingCategories}
+                accessibilityRole="button"
+                accessibilityLabel="Select expense category"
+              >
+                <Text style={styles.categorySelectorText}>
+                  {isLoadingCategories
+                    ? 'Loading categories...'
+                    : lineCategory || 'Select category'}
+                </Text>
+                <Ionicons name="chevron-down" size={18} color="#667085" />
+              </TouchableOpacity>
+              {isCategoryPickerOpen && (
+                <View style={styles.categoryOptions}>
+                  {categories.map(category => (
+                    <Pressable
+                      key={category.id}
+                      style={[
+                        styles.categoryOption,
+                        hoveredCategoryId === category.id && styles.categoryOptionHovered,
+                      ]}
+                      onHoverIn={() => setHoveredCategoryId(category.id)}
+                      onHoverOut={() => setHoveredCategoryId(null)}
+                      onPress={() => {
+                        setLineCategory(category.name);
+                        setLineCategoryId(category.id);
+                        setIsCategoryPickerOpen(false);
+                      }}
+                    >
+                      <Text style={styles.categoryOptionText}>{category.name}</Text>
+                    </Pressable>
+                  ))}
+                  {!isLoadingCategories && categories.length === 0 && (
+                    <Text style={styles.categoryEmptyText}>No categories available.</Text>
+                  )}
+                </View>
+              )}
+              {lineCategoryId ? (
+                <Text style={styles.categoryIdText}>Category ID: {lineCategoryId}</Text>
+              ) : null}
+              {categoryError && (
+                <View style={styles.categoryErrorRow}>
+                  <Text style={styles.categoryErrorText}>{categoryError}</Text>
+                  <TouchableOpacity onPress={() => void refreshCategories()}>
+                    <Text style={styles.categoryRetryText}>Retry</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
 
               <Text style={styles.inputLabel}>Cost</Text>
               <TextInput style={styles.input} value={lineCost} onChangeText={setLineCost} keyboardType="numeric" />
@@ -613,19 +715,55 @@ export default function ExpenseDetailScreen() {
           </View>
         ) : (
           <>
-            <Text style={styles.lineOrderHint}>Use the arrows to change the order. Line Pattern IDs follow the list.</Text>
+            <View style={styles.rearrangeHintRow}>
+              <Ionicons name="swap-vertical" size={16} color="#0078d4" />
+              <Text style={styles.rearrangeHintText}>
+                Use the arrow buttons to rearrange Line Pattern ID order.
+              </Text>
+            </View>
+            <Text style={styles.sortHintText}>Sort line items by:</Text>
+            <View style={styles.sortControls}>
+              {([
+                ['pattern', 'Original Order'],
+                ['date', 'Expense Date'],
+                ['cost', 'Cost'],
+                ['id', 'Expense Line ID'],
+              ] as const).map(([field, label]) => (
+                <TouchableOpacity
+                  key={field}
+                  style={[
+                    styles.sortButton,
+                    sortField === field && styles.activeSortButton,
+                  ]}
+                  onPress={() => handleSort(field)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Sort by ${label}`}
+                >
+                  <Text
+                    style={[
+                      styles.sortButtonText,
+                      sortField === field && styles.activeSortButtonText,
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                  {sortField === field && field !== 'pattern' && (
+                    <Ionicons
+                      name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'}
+                      size={14}
+                      color="#0078d4"
+                    />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </View>
             <FlatList
-              data={[...expense.lineItems].sort((a, b) => {
-                const positionDifference =
-                  (a.linePatternId ?? Number.MAX_SAFE_INTEGER) -
-                  (b.linePatternId ?? Number.MAX_SAFE_INTEGER);
-                return positionDifference || a.id.localeCompare(b.id);
-              })}
+              data={sortedLineItems}
               keyExtractor={item => item.id}
               renderItem={({ item, index }) => (
                 <LineItemCard
                   lineItem={item}
-                  position={index + 1}
+                  position={item.linePatternId ?? index + 1}
                   totalCount={expense.lineItems.length}
                   isReordering={
                     movingLineItemId !== null ||
@@ -835,6 +973,62 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     color: '#222',
   },
+  categorySelector: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  categorySelectorText: {
+    color: '#222',
+    fontSize: 16,
+  },
+  categoryOptions: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    marginBottom: 8,
+    overflow: 'hidden',
+  },
+  categoryOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  categoryOptionHovered: {
+    backgroundColor: '#eaf4fc',
+  },
+  categoryOptionText: {
+    color: '#222',
+    fontSize: 15,
+  },
+  categoryEmptyText: {
+    color: '#667085',
+    padding: 12,
+  },
+  categoryIdText: {
+    color: '#667085',
+    fontSize: 12,
+    marginBottom: 14,
+  },
+  categoryErrorRow: {
+    marginBottom: 14,
+  },
+  categoryErrorText: {
+    color: '#b42318',
+    fontSize: 13,
+  },
+  categoryRetryText: {
+    color: '#0078d4',
+    fontWeight: '700',
+    marginTop: 6,
+  },
   multilineInput: {
     minHeight: 72,
     textAlignVertical: 'top',
@@ -913,10 +1107,50 @@ const styles = StyleSheet.create({
   lineItemsList: {
     paddingBottom: 8,
   },
-  lineOrderHint: {
+  sortControls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 10,
+  },
+  rearrangeHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  rearrangeHintText: {
     color: '#667085',
     fontSize: 12,
-    marginBottom: 10,
+    marginLeft: 6,
+  },
+  sortHintText: {
+    color: '#667085',
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  sortButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#d0d5dd',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  activeSortButton: {
+    borderColor: '#0078d4',
+    backgroundColor: '#eaf4fc',
+  },
+  sortButtonText: {
+    color: '#667085',
+    fontSize: 12,
+    fontWeight: '600',
+    marginRight: 4,
+  },
+  activeSortButtonText: {
+    color: '#0078d4',
   },
   emptyLineItems: {
     backgroundColor: '#fff',
