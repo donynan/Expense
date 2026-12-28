@@ -708,16 +708,26 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
       },
       body: JSON.stringify({
         Action: 'DELETE',
+        ExpenseId: expenseId,
         ExpenseLineId: lineId,
       }),
     });
 
     let result: { Success?: boolean; Message?: string } | null = null;
     if (response.status !== 204) {
-      try {
-        result = await response.json();
-      } catch {
-        throw new Error('The expense service returned an invalid response.');
+      const responseText = await response.text();
+      if (responseText.trim()) {
+        try {
+          result = JSON.parse(responseText);
+        } catch {
+          if (!response.ok) {
+            result = { Message: responseText };
+          } else {
+            throw new Error(
+              `The expense service returned an invalid response (HTTP ${response.status}).`
+            );
+          }
+        }
       }
     }
 

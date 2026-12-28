@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, Modal, TextInput, Alert, Image, ActivityIndicator, Pressable } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, Modal, TextInput, Alert, Image, ActivityIndicator, Pressable, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -22,8 +22,10 @@ import {
 export default function ExpenseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const {
+    isLoading,
     getExpenseById,
     loadExpenseDetails,
+    refreshExpenses,
     updateExpense,
     deleteExpense,
     updateLineItem,
@@ -33,6 +35,7 @@ export default function ExpenseDetailScreen() {
   const showToast = useToast();
   const [isEditing, setIsEditing] = useState(false);
   const [isSavingExpense, setIsSavingExpense] = useState(false);
+  const [isDeleteExpenseModalVisible, setIsDeleteExpenseModalVisible] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<'OPEN' | 'PENDING' | 'APPROVED'>('OPEN');
@@ -57,11 +60,26 @@ export default function ExpenseDetailScreen() {
   const [isLoadingLines, setIsLoadingLines] = useState(true);
   const [movingLineItemId, setMovingLineItemId] = useState<string | null>(null);
   const [deletingLineItemId, setDeletingLineItemId] = useState<string | null>(null);
+  const [lineItemToDelete, setLineItemToDelete] = useState<LineItem | null>(null);
   const [lineItemsError, setLineItemsError] = useState<string | null>(null);
   const [sortField, setSortField] = useState<LineItemSortField | 'pattern'>('date');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
 
   const expense = getExpenseById(id || '');
+
+  const retryExpenseDetails = async () => {
+    if (!id) return;
+
+    setIsLoadingLines(true);
+    setLineItemsError(null);
+    try {
+      await Promise.all([refreshExpenses(), loadExpenseDetails(id)]);
+    } catch (error) {
+      setLineItemsError(error instanceof Error ? error.message : 'Unable to load expense details.');
+    } finally {
+      setIsLoadingLines(false);
+    }
+  };
 
   const refreshCategories = useCallback(async () => {
     setIsLoadingCategories(true);
@@ -163,29 +181,16 @@ export default function ExpenseDetailScreen() {
       await deleteExpense(expense.id);
       router.replace('/expenses');
     } catch (error) {
-      Alert.alert(
-        'Unable to delete expense',
-        error instanceof Error ? error.message : 'Please try again.'
-      );
+      const message = error instanceof Error ? error.message : 'Please try again.';
+      if (Platform.OS === 'web') {
+        window.alert(`Unable to delete expense\n\n${message}`);
+      } else {
+        Alert.alert('Unable to delete expense', message);
+      }
     } finally {
       setIsSavingExpense(false);
+      setIsDeleteExpenseModalVisible(false);
     }
-  };
-
-  const confirmDeleteExpense = () => {
-    if (!expense || isSavingExpense) return;
-    Alert.alert(
-      'Delete expense?',
-      `Are you sure you want to delete "${expense.title}"? This action cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => void handleDeleteExpense(),
-        },
-      ]
-    );
   };
 
   const openLineItemEditor = (lineItem: LineItem) => {
@@ -320,29 +325,21 @@ export default function ExpenseDetailScreen() {
     try {
       await deleteLineItem(expense.id, lineItem.id);
     } catch (error) {
-      Alert.alert(
-        'Unable to delete expense line',
-        error instanceof Error ? error.message : 'Please try again.'
-      );
+      const message = error instanceof Error ? error.message : 'Please try again.';
+      if (Platform.OS === 'web') {
+        window.alert(`Unable to delete expense line\n\n${message}`);
+      } else {
+        Alert.alert('Unable to delete expense line', message);
+      }
     } finally {
       setDeletingLineItemId(null);
+      setLineItemToDelete(null);
     }
   };
 
   const confirmDeleteLineItem = (lineItem: LineItem) => {
     if (movingLineItemId || deletingLineItemId || isSavingLineItem) return;
-    Alert.alert(
-      'Delete expense line?',
-      `Are you sure you want to delete "${lineItem.name || lineItem.id}"? This action cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => void handleDeleteLineItem(lineItem),
-        },
-      ]
-    );
+    setLineItemToDelete(lineItem);
   };
 
   const closeExpenseEditor = useCallback(() => setIsEditing(false), []);
@@ -377,10 +374,20 @@ export default function ExpenseDetailScreen() {
   };
 
   if (!expense) {
+    if (isLoading || isLoadingLines) {
+      return (
+        <View style={styles.loadErrorContainer}>
+          <ActivityIndicator color="#0078d4" />
+        </View>
+      );
+    }
+
     return (
-      <View style={styles.container}>
-        <Text style={styles.backButton}>Expense Not Found</Text>
-     
+      <View style={styles.loadErrorContainer}>
+        <Text style={styles.loadErrorText}>Could not load expense.</Text>
+        <TouchableOpacity onPress={() => void retryExpenseDetails()} style={styles.retryButton}>
+          <Text style={styles.retryText}>Try again</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -406,15 +413,6 @@ export default function ExpenseDetailScreen() {
               disabled={isSavingExpense}
             >
               <Ionicons name="pencil" size={18} color="#fff" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Delete expense"
-              onPress={confirmDeleteExpense}
-              style={[styles.deleteButton, isSavingExpense && styles.disabledActionButton]}
-              disabled={isSavingExpense}
-            >
-              <Ionicons name="trash-outline" size={18} color="#fff" />
             </TouchableOpacity>
           </View>
         </View>
@@ -459,6 +457,104 @@ export default function ExpenseDetailScreen() {
       </TouchableOpacity>
 
       {/* Line Items */}
+      <Modal
+        visible={isDeleteExpenseModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isSavingExpense) setIsDeleteExpenseModalVisible(false);
+        }}
+      >
+        <Pressable
+          style={styles.confirmationBackdrop}
+          onPress={() => {
+            if (!isSavingExpense) setIsDeleteExpenseModalVisible(false);
+          }}
+        >
+          <View style={styles.confirmationCard}>
+            <View style={styles.confirmationIcon}>
+              <Ionicons name="trash-outline" size={28} color="#b42318" />
+            </View>
+            <Text style={styles.confirmationTitle}>Delete expense?</Text>
+            <Text style={styles.confirmationMessage}>
+              {`Are you sure you want to delete "${expense.title}"? This action cannot be undone.`}
+            </Text>
+            <View style={styles.confirmationActions}>
+              <TouchableOpacity
+                style={[styles.modalButton, styles.cancelButton]}
+                onPress={() => setIsDeleteExpenseModalVisible(false)}
+                disabled={isSavingExpense}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.modalButton,
+                  styles.deleteConfirmationButton,
+                  isSavingExpense && styles.disabledActionButton,
+                ]}
+                onPress={() => void handleDeleteExpense()}
+                disabled={isSavingExpense}
+              >
+                <Text style={styles.deleteConfirmationButtonText}>
+                  {isSavingExpense ? 'Deleting...' : 'Delete'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={lineItemToDelete !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!deletingLineItemId) setLineItemToDelete(null);
+        }}
+      >
+        <Pressable
+          style={styles.confirmationBackdrop}
+          onPress={() => {
+            if (!deletingLineItemId) setLineItemToDelete(null);
+          }}
+        >
+          <View style={styles.confirmationCard}>
+            <View style={styles.confirmationIcon}>
+              <Ionicons name="trash-outline" size={28} color="#b42318" />
+            </View>
+            <Text style={styles.confirmationTitle}>Delete expense line?</Text>
+            <Text style={styles.confirmationMessage}>
+              {`Are you sure you want to delete "${lineItemToDelete?.name || lineItemToDelete?.id}"? This action cannot be undone.`}
+            </Text>
+            <View style={styles.confirmationActions}>
+              <TouchableOpacity
+                style={[styles.modalButton, styles.cancelButton]}
+                onPress={() => setLineItemToDelete(null)}
+                disabled={deletingLineItemId !== null}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.modalButton,
+                  styles.deleteConfirmationButton,
+                  deletingLineItemId !== null && styles.disabledActionButton,
+                ]}
+                onPress={() => {
+                  if (lineItemToDelete) void handleDeleteLineItem(lineItemToDelete);
+                }}
+                disabled={deletingLineItemId !== null}
+              >
+                <Text style={styles.deleteConfirmationButtonText}>
+                  {deletingLineItemId ? 'Deleting...' : 'Delete'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
+
       <Modal
         visible={isEditing}
         transparent
@@ -895,6 +991,54 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
+  confirmationBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  confirmationCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 24,
+    alignItems: 'center',
+  },
+  confirmationIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#fee4e2',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  confirmationTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#222',
+    marginBottom: 8,
+  },
+  confirmationMessage: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: '#667085',
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  confirmationActions: {
+    width: '100%',
+    flexDirection: 'row',
+  },
+  deleteConfirmationButton: {
+    backgroundColor: '#b42318',
+  },
+  deleteConfirmationButtonText: {
+    color: '#fff',
+    fontWeight: '700',
+  },
   modalCard: {
     maxHeight: '90%',
     backgroundColor: '#fff',
@@ -1173,6 +1317,18 @@ const styles = StyleSheet.create({
   retryText: {
     color: '#0078d4',
     fontWeight: '700',
+  },
+  loadErrorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: '#f8f9fa',
+  },
+  loadErrorText: {
+    color: '#666',
+    fontSize: 18,
+    textAlign: 'center',
   },
   backButton: {
     marginTop: 16,

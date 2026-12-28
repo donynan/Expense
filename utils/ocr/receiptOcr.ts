@@ -13,6 +13,12 @@ export interface ReceiptDetails {
   date?: string;
 }
 
+interface PositionedLine {
+  text: string;
+  top: number;
+  height: number;
+}
+
 const CATEGORY_RULES: {
   category: string;
   categoryId: string;
@@ -22,13 +28,13 @@ const CATEGORY_RULES: {
     category: 'Food',
     categoryId: 'C1000',
     pattern:
-      /\b(restaurant|cafe|coffee|tea|bakery|bakes|hotel|dining|food|lunch|dinner|breakfast|pizza|burger|kfc|mcdonald|supermarket|hypermarket|minimart|mart|grocery|groceries|provision|keells|cargills|arpico|laugfs)\b/i,
+      /\b(restaurant|cafe|coffee|tea|bakery|bakes|hotel|dining|food|lunch|dinner|breakfast|pizza|burger|kfc|mcdonald|supermarket|hypermarket|minimart|mart|grocery|groceries|provision|keells|cargills|arpico|laugfs|paneer|naan|cgst|sgst)\b/i,
   },
   {
     category: 'Travel',
     categoryId: 'C1001',
     pattern:
-      /\b(petrol|diesel|fuel|filling\s*station|shed|gas|uber|pickme|taxi|cab|bus|train|airlines?|flight|ticket|parking|toll|travel|transport)\b/i,
+      /\b(petrol|diesel|fuel|filling\s*station|shed|gas|uber|pickme|taxi|cab|bus|train|airlines?|air\s*fare|airfare|airport|flight|ticket|parking|toll|travel\s*invoice|traveller|sector|return|booking|travel|travels|transport|transit|metro|auto|rickshaw|baggage|cmb|maa|blr|del|chennai|colombo|bengaluru|delhi)\b/i,
   },
   {
     category: 'Medical Expenses',
@@ -62,31 +68,89 @@ function formatDate(year: number, month: number, day: number): string | undefine
   return undefined;
 }
 
-function parseReceiptDate(line: string): string | undefined {
-  const isoMatch = line.match(/\b(20\d{2}|19\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
+function normalizeDateText(line: string): string {
+  return line
+    .replace(/(\d{1,2})(st|nd|rd|th)\b/gi, '$1')
+    .replace(/\s*([/.-])\s*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseDateFromString(raw: string, preferMonthFirst = false): string | undefined {
+  const cleaned = normalizeDateText(raw);
+
+  const isoMatch = cleaned.match(/\b(20\d{2}|19\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
   if (isoMatch) {
     return formatDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
   }
 
-  const numericMatch = line.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b/);
+  const numericMatch = cleaned.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b/);
   if (numericMatch) {
-    const year = Number(numericMatch[3]);
-    return formatDate(
-      year < 100 ? 2000 + year : year,
-      Number(numericMatch[2]),
-      Number(numericMatch[1])
-    );
+    const first = Number(numericMatch[1]);
+    const second = Number(numericMatch[2]);
+    const rawYear = Number(numericMatch[3]);
+    const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+
+    if (preferMonthFirst || (first <= 12 && second > 12)) {
+      return formatDate(year, first, second);
+    }
+    return formatDate(year, second, first);
   }
 
-  const namedMonthMatch = line.match(
-    /\b(\d{1,2})\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[,]?\s+(20\d{2}|19\d{2})\b/i
+  const dayMonthYearMatch = cleaned.match(
+    /\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[,]?\s+(20\d{2}|19\d{2})\b/i
   );
-  if (namedMonthMatch) {
+  if (dayMonthYearMatch) {
     const month =
       ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(
-        namedMonthMatch[2].slice(0, 3).toLowerCase()
+        dayMonthYearMatch[2].slice(0, 3).toLowerCase()
       ) + 1;
-    return formatDate(Number(namedMonthMatch[3]), month, Number(namedMonthMatch[1]));
+    return formatDate(Number(dayMonthYearMatch[3]), month, Number(dayMonthYearMatch[1]));
+  }
+
+  const monthDayYearMatch = cleaned.match(
+    /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})[,]?\s+(20\d{2}|19\d{2})\b/i
+  );
+  if (monthDayYearMatch) {
+    const month =
+      ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(
+        monthDayYearMatch[1].slice(0, 3).toLowerCase()
+      ) + 1;
+    return formatDate(Number(monthDayYearMatch[3]), month, Number(monthDayYearMatch[2]));
+  }
+
+  return undefined;
+}
+
+function parseReceiptDate(line: string): string | undefined {
+  const preferMonthFirst = /\b(?:ird|tax\s*invoice|date\s*of\s*invoice|mm\/dd\/yyyy)\b/i.test(line);
+  return parseDateFromString(line, preferMonthFirst);
+}
+
+function parseInvoiceDate(lines: string[]): string | undefined {
+  const joined = lines.join('\n');
+  const preferMonthFirst = /\b(?:ird|tax\s*invoice|mm\/dd\/yyyy)\b/i.test(joined);
+
+  for (const line of lines) {
+    if (/\b(?:date\s*of\s*invoice|invoice\s*date|bill\s*date|receipt\s*date|^date)\b/i.test(line)) {
+      const parsed = parseDateFromString(line, preferMonthFirst);
+      if (parsed) return parsed;
+    }
+  }
+
+  for (const line of lines) {
+    if (/\b(?:date\s*of\s*supply|travel\s*date|flight\s*date|issued)\b/i.test(line)) {
+      const parsed = parseDateFromString(line, preferMonthFirst);
+      if (parsed) return parsed;
+    }
+  }
+
+  for (const line of lines) {
+    if (/\b(?:layout\s*follows|effective\s+\d+\s+[a-z]+\s+\d{4}|due\s+in)\b/i.test(line)) {
+      continue;
+    }
+    const parsed = parseReceiptDate(line);
+    if (parsed) return parsed;
   }
 
   return undefined;
@@ -135,11 +199,11 @@ function normalizeAmount(rawAmount: string): { formatted: string; numeric: numbe
 
 const OCR_TOTAL_WORD = '(?:t[o0]t[a4][l1i]|t[o0]t)';
 const totalLabelPattern = new RegExp(
-  `\\b(?:grand\\s*${OCR_TOTAL_WORD}|invoice\\s*(?:${OCR_TOTAL_WORD}|amount)|bill\\s*(?:${OCR_TOTAL_WORD}|amount)|amount\\s*(?:to\\s*be\\s*)?(?:due|payable|paid)|balance\\s*(?:due|payable)|${OCR_TOTAL_WORD}\\s*(?:amt|amount|due|payable|paid)|net\\s*(?:${OCR_TOTAL_WORD}|amount|amt|payable)|payable\\s*amount|amount\\s*payable|sub\\s*${OCR_TOTAL_WORD}|${OCR_TOTAL_WORD})\\b`,
+  `\\b(?:total\\s*amount\\s*(?:\\/\\s*consideration)?\\s*including\\s*vat|grand\\s*${OCR_TOTAL_WORD}|invoice\\s*(?:${OCR_TOTAL_WORD}|amount)|bill\\s*(?:${OCR_TOTAL_WORD}|amount)|amount\\s*(?:to\\s*be\\s*)?(?:due|payable|paid)|balance\\s*(?:due|payable)|${OCR_TOTAL_WORD}\\s*(?:amt|amount|due|payable|paid)|net\\s*(?:${OCR_TOTAL_WORD}|amount|amt|payable)|payable\\s*amount|amount\\s*payable|total\\s*value\\s*of\\s*supply|sub\\s*${OCR_TOTAL_WORD}|${OCR_TOTAL_WORD})\\b`,
   'gi'
 );
 const excludedTotalLabelPattern = new RegExp(
-  `\\b(?:tax\\s*${OCR_TOTAL_WORD}|${OCR_TOTAL_WORD}\\s*items?|items?\\s*${OCR_TOTAL_WORD})\\b`,
+  `\\b(?:tax\\s*${OCR_TOTAL_WORD}|vat\\s*amount|${OCR_TOTAL_WORD}\\s*items?|items?\\s*${OCR_TOTAL_WORD}|${OCR_TOTAL_WORD}\\s*due\\s+in)\\b`,
   'gi'
 );
 const amountTokenPattern =
@@ -162,10 +226,10 @@ function findAmounts(text: string) {
       const before = text.slice(Math.max(0, start - 16), start);
       const after = text.slice(end);
       if (
-        /\b(?:qty|quantity|items?|pcs|pieces|units?|inv|bill|no|code|ref)\s*[:#-]?\s*$/i.test(
+        /\b(?:qty|quantity|items?|pcs|pieces|units?|inv|bill|no|code|ref|tin|in)\s*[:#-]?\s*$/i.test(
           before
         ) ||
-        /^\s*(?:%|\b(?:items?|pcs|pieces|units?)\b)/i.test(after)
+        /^\s*(?:%|\b(?:items?|pcs|pieces|units?|days?|months?|years?)\b)/i.test(after)
       ) {
         return undefined;
       }
@@ -195,11 +259,11 @@ function chooseAmount(
 
 function totalPriority(label: string): number {
   const normalized = label.toLowerCase().replace(/0/g, 'o').replace(/[1|]/g, 'l');
-  if (/\b(?:grand|invoice|bill)\b/.test(normalized)) return 6;
+  if (/\b(?:including\s*vat|grand|invoice|bill)\b/.test(normalized)) return 7;
   if (/\b(?:due|payable)\b/.test(normalized)) return 5;
   if (/\b(?:net|amount|amt)\b/.test(normalized)) return 4;
-  if (/\bsub\b/.test(normalized)) return 2;
-  return 3;
+  if (/\bvalue\s*of\s*supply|sub\b/.test(normalized)) return 2;
+  return 6;
 }
 
 function parseTotal(lines: string[]): string | undefined {
@@ -211,6 +275,8 @@ function parseTotal(lines: string[]): string | undefined {
   }[] = [];
 
   lines.forEach((line, lineIndex) => {
+    if (/\b(?:due\s+in\s+\d+\s+days?)\b/i.test(line)) return;
+
     const excludedLabels = [...line.matchAll(excludedTotalLabelPattern)];
     for (const label of line.matchAll(totalLabelPattern)) {
       const labelStart = label.index ?? 0;
@@ -305,12 +371,15 @@ function parseTotal(lines: string[]): string | undefined {
   return bestBottomAmount?.amount;
 }
 
+type BillLabelType = 'Receipt No' | 'Bill No' | 'Invoice No' | 'Tax Invoice No';
+
 function isInvalidBillToken(token: string): boolean {
   const cleaned = token.trim();
   if (!cleaned || cleaned.length < 2) return true;
   if (!/\d/.test(cleaned)) return true;
+  if (/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(cleaned)) return true;
   if (
-    /^(?:no|number|inv|bill|receipt|date|time|table|customer|payment|mode|card|cash|total|subtotal|cgst|sgst)$/i.test(
+    /^(?:no|number|inv|bill|receipt|date|time|table|customer|payment|mode|card|cash|total|subtotal|cgst|sgst|tin)$/i.test(
       cleaned
     )
   ) {
@@ -319,25 +388,56 @@ function isInvalidBillToken(token: string): boolean {
   return false;
 }
 
+function resolveBillLabel(text: string, token?: string): BillLabelType {
+  if (/tax\s*invoice/i.test(text)) return 'Tax Invoice No';
+  if (/^REC/i.test(token ?? '') || /\breceipt\b/i.test(text)) return 'Receipt No';
+  if (/^INV/i.test(token ?? '') || /\b(?:invoice|inv)\b/i.test(text)) return 'Invoice No';
+  return 'Bill No';
+}
+
 function parseBillNumber(lines: string[]): {
   billNumber?: string;
-  labelType?: 'Receipt No' | 'Bill No';
+  labelType?: BillLabelType;
 } {
+  for (const line of lines) {
+    const noMatch = line.match(/\bNo\.?\s*([A-Z0-9-]{3,})\b/i);
+    if (noMatch?.[1] && !isInvalidBillToken(noMatch[1])) {
+      return {
+        billNumber: noMatch[1],
+        labelType: resolveBillLabel(line, noMatch[1]),
+      };
+    }
+  }
+
+  const serialPattern = /\b\d{4,6}_[A-Z0-9]+_[A-Z0-9_-]{2,}\b/i;
+  for (const line of lines) {
+    const serialMatch = line.match(serialPattern);
+    if (serialMatch && !isInvalidBillToken(serialMatch[0])) {
+      return {
+        billNumber: serialMatch[0],
+        labelType: resolveBillLabel(line, serialMatch[0]),
+      };
+    }
+  }
+
   const labeledBillNumber =
-    /\b(?:invoice|inv|bill|receipt)\s*(?:number|no\.?|#|id)?\s*[:#-]*\s*(.*)$/i;
-  const standaloneNoLine = /^(?:receipt|bill|invoice|inv)?\s*(?:number|no\.?|#)\s*[-:#]*$/i;
-  const invoiceCodePattern = /\b(?:INV|REC|BILL)[-A-Z0-9./]{2,}\b/i;
+    /\b(?:tax\s*invoice|invoice|inv|bill|receipt)\s*(?:number|no\.?|#|id)?\s*[:#-]*\s*(.*)$/i;
+  const standaloneNoLine =
+    /^(?:tax\s*invoice|receipt|bill|invoice|inv)?\s*(?:number|no\.?|#)\s*[-:#]*$/i;
+  const invoiceCodePattern = /\b(?:INV|REC|BILL)[-A-Z0-9./_]{2,}\b/i;
   const codeNumberPattern = /\b\d{3,6}[-/]\d{2,6}\b/;
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
-    const labelType: 'Receipt No' | 'Bill No' = /\breceipt\b/i.test(line) ? 'Receipt No' : 'Bill No';
-
     const match = line.match(labeledBillNumber);
     if (match) {
-      const sameLineCandidate = match[1]?.match(/[A-Z0-9][A-Z0-9./-]{1,}/i)?.[0];
-      if (sameLineCandidate && !isInvalidBillToken(sameLineCandidate)) {
-        return { billNumber: sameLineCandidate, labelType };
+      const candidates = [...match[1].matchAll(/[A-Z0-9][A-Z0-9./_-]{1,}/gi)].map(m => m[0]);
+      const validSameLine = candidates.find(c => !isInvalidBillToken(c));
+      if (validSameLine) {
+        return {
+          billNumber: validSameLine,
+          labelType: resolveBillLabel(line, validSameLine),
+        };
       }
 
       for (let offset = 1; offset <= 3; offset += 1) {
@@ -346,27 +446,30 @@ function parseBillNumber(lines: string[]): {
         if (/^(?:customer|payment|mode|date|time|table|subtotal|total)\b/i.test(nextLine)) {
           break;
         }
-        const nextCandidate = nextLine.match(/[A-Z0-9][A-Z0-9./-]{1,}/i)?.[0];
+        const nextCandidate = nextLine.match(/[A-Z0-9][A-Z0-9./_-]{1,}/i)?.[0];
         if (nextCandidate && !isInvalidBillToken(nextCandidate)) {
-          return { billNumber: nextCandidate, labelType };
+          return {
+            billNumber: nextCandidate,
+            labelType: resolveBillLabel(line, nextCandidate),
+          };
         }
       }
     }
 
     if (standaloneNoLine.test(line)) {
       const prevLine = lines[index - 1] ?? '';
-      const resolvedLabel: 'Receipt No' | 'Bill No' =
-        /\breceipt\b/i.test(prevLine) || /\breceipt\b/i.test(line) ? 'Receipt No' : 'Bill No';
-
       for (let offset = 1; offset <= 3; offset += 1) {
         const nextLine = lines[index + offset];
         if (!nextLine) break;
         if (/^(?:customer|payment|mode|date|time|table|subtotal|total)\b/i.test(nextLine)) {
           break;
         }
-        const candidate = nextLine.match(/[A-Z0-9][A-Z0-9./-]{1,}/i)?.[0];
+        const candidate = nextLine.match(/[A-Z0-9][A-Z0-9./_-]{1,}/i)?.[0];
         if (candidate && !isInvalidBillToken(candidate)) {
-          return { billNumber: candidate, labelType: resolvedLabel };
+          return {
+            billNumber: candidate,
+            labelType: resolveBillLabel(`${prevLine} ${line}`, candidate),
+          };
         }
       }
     }
@@ -377,7 +480,7 @@ function parseBillNumber(lines: string[]): {
     if (codeMatch && !isInvalidBillToken(codeMatch[0])) {
       return {
         billNumber: codeMatch[0],
-        labelType: /^REC/i.test(codeMatch[0]) ? 'Receipt No' : 'Bill No',
+        labelType: resolveBillLabel(line, codeMatch[0]),
       };
     }
   }
@@ -387,7 +490,7 @@ function parseBillNumber(lines: string[]): {
     if (numMatch && !isInvalidBillToken(numMatch[0])) {
       return {
         billNumber: numMatch[0],
-        labelType: /\breceipt\b/i.test(lines.join(' ')) ? 'Receipt No' : 'Bill No',
+        labelType: resolveBillLabel(lines.join(' '), numMatch[0]),
       };
     }
   }
@@ -397,41 +500,119 @@ function parseBillNumber(lines: string[]): {
 
 function formatBillDescription(
   billNumber?: string,
-  labelType: 'Receipt No' | 'Bill No' = 'Bill No'
+  labelType: BillLabelType = 'Bill No'
 ): string | undefined {
   if (!billNumber || isInvalidBillToken(billNumber)) return undefined;
-  const cleanedNumber = billNumber
-    .replace(/^(?:receipt|bill|invoice|inv)\s*(?:no|number)?[:#-\s]*/i, '')
+  const cleanedNumber = billNumber.trim();
+  const resolvedLabel =
+    labelType === 'Tax Invoice No'
+      ? 'Tax Invoice No'
+      : resolveBillLabel('', cleanedNumber) || labelType;
+  return `${resolvedLabel}: ${cleanedNumber}`;
+}
+
+function cleanHeadingCandidate(line: string): string {
+  return line
+    .replace(/^[^A-Za-z0-9]+/, '')
+    .replace(/^(?:[a-z]{1,3}\s+)+\d{1,3}\s+(?=[A-Z][a-z]{2,})/, '')
+    .replace(/\s+/g, ' ')
     .trim();
-  if (!cleanedNumber || isInvalidBillToken(cleanedNumber)) return undefined;
-  return `${labelType}: ${cleanedNumber}`;
 }
 
 function isNoisyTopLine(line: string): boolean {
-  const cleaned = line.trim();
-  if (cleaned.length < 3) return true;
+  const cleaned = cleanHeadingCandidate(line);
+  if (cleaned.length < 2) return true;
   if (/^powered\s+by\b/i.test(cleaned)) return true;
   if (/^scan\s*&\s*pay\b/i.test(cleaned)) return true;
-  if (cleaned.length <= 5 && !/[aeiou]/i.test(cleaned)) return true;
+  if (/^(?:tax\s*invoice|invoice|receipt|bill)$/i.test(cleaned)) return true;
+  const letters = cleaned.match(/[A-Za-z]/g)?.length ?? 0;
+  if (letters < 2 || letters / cleaned.length < 0.5) return true;
+  if (cleaned.length <= 4 && !/[aeiou]/i.test(cleaned) && !/^(?:kfc|ibm|hp)$/i.test(cleaned)) {
+    return true;
+  }
   return false;
 }
 
-function parseTopHeadingName(lines: string[]): string | undefined {
-  const excludedTopLine =
-    /\b(invoice|receipt|bill|quick\s*bill|tax|gstin|vat|phone|mobile|tel|contact|address|street|road|rd|nagar|city|state|pin|zip|date|total|subtotal|sub\s*total|cash|pay\s*mode|cashier|thank\s*you|powered\s*by)\b/i;
-
-  const topLines = lines.slice(0, 8);
-  const firstHeading = topLines.find(
-    line =>
-      line.length >= 3 &&
-      line.length <= 55 &&
-      !isNoisyTopLine(line) &&
-      !excludedTopLine.test(line) &&
-      !/@/.test(line) &&
-      !/^\d[\d\s.,/-]*$/.test(line) &&
-      !parseReceiptDate(line)
+function isAddressOrLocationLine(line: string): boolean {
+  return /\b(ave|avenue|blvd|boulevard|lane|ln|dr|drive|way|ct|court|pl|place|cir|circle|pkwy|parkway|ste|suite|apt|unit|fl|floor|po\s*box|p\.?o\.?\s*box|u\.?s\.?a\.?|usa|uk|canada|india|sri\s*lanka|jaffna|colombo|north|south|east|west)\b/i.test(
+    line
   );
+}
 
+function isLineItemOrPriceLine(line: string): boolean {
+  return (
+    /^\d+\s*[x×*]\s*/i.test(line) ||
+    /(?:₹|INR\b|LKR\b|Rs\.?|USD\b|\$|€|£)\s*\d[\d,.]*\s*$/i.test(line) ||
+    /\b[A-Z]?\d+\.\d{2}\s*$/.test(line)
+  );
+}
+
+const EXCLUDED_TOP_LINE =
+  /\b(tin|invoice|receipt|receipt\s*no|invoice\s*no|bill|quick\s*bill|tax|gstin|vat|phone|mobile|tel|ph|contact|address|street|road|rd|nagar|city|state|pin|zip|date|time|customer|payment|pay\s*mode|upi|cash|order|table|total|subtotal|sub\s*total|cgst|sgst|cashier|thank\s*you|powered\s*by|bill\s*to|ship\s*to|terms\s*&?\s*conditions|your\s+journey|sample\s+format|visit\s+us)\b/i;
+
+function isValidHeadingLine(line: string): boolean {
+  const cleaned = cleanHeadingCandidate(line);
+  return (
+    cleaned.length >= 2 &&
+    cleaned.length <= 55 &&
+    !isNoisyTopLine(cleaned) &&
+    !EXCLUDED_TOP_LINE.test(cleaned) &&
+    !isAddressOrLocationLine(cleaned) &&
+    !isLineItemOrPriceLine(cleaned) &&
+    !/@/.test(cleaned) &&
+    !/^\d[\d\s.,/-]*$/.test(cleaned) &&
+    !parseReceiptDate(cleaned)
+  );
+}
+
+function extractLabeledHeading(lines: string[]): string | undefined {
+  const labelPattern =
+    /^(?:expense\s*name|expense|merchant(?:\s*name)?|vendor(?:\s*name)?|supplier(?:'s)?(?:\s*name)?|company(?:\s*name)?|store(?:\s*name)?|restaurant(?:\s*name)?|shop(?:\s*name)?)/i;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = cleanHeadingCandidate(lines[index]);
+    const labelMatch = line.match(labelPattern);
+    if (!labelMatch) continue;
+
+    const sameLineValue = line
+      .slice(labelMatch[0].length)
+      .replace(/^\s*[:#-]\s*/, '')
+      .trim();
+    if (sameLineValue && isValidHeadingLine(sameLineValue)) {
+      return cleanHeadingCandidate(sameLineValue);
+    }
+
+    const nextLine = cleanHeadingCandidate(lines[index + 1] ?? '');
+    if (nextLine && isValidHeadingLine(nextLine)) {
+      return nextLine;
+    }
+  }
+
+  return undefined;
+}
+
+function parseTopHeadingName(lines: string[], positionedLines?: PositionedLine[]): string | undefined {
+  const labeledHeading = extractLabeledHeading(lines);
+  if (labeledHeading) return labeledHeading;
+
+  // 1) Bounding-box height மூலம் மேல் பகுதியில் உள்ள பெரிய/Bold heading-ஐத் தேர்ந்தெடுக்கவும்
+  if (positionedLines && positionedLines.length > 0) {
+    const maxTop = Math.max(...positionedLines.map(p => p.top + p.height), 1);
+    const topBand = positionedLines
+      .filter(p => p.top <= maxTop * 0.35 && isValidHeadingLine(p.text))
+      .sort((a, b) => b.height - a.height || a.top - b.top);
+
+    if (topBand[0]) {
+      return cleanHeadingCandidate(topBand[0].text);
+    }
+  }
+
+  // 2) Fallback: மேல் வரிகளில் இருந்து heading தேடல்
+  const topLines = lines.slice(0, 12).map(cleanHeadingCandidate);
+  const invoiceHeading = topLines.find(line => /^travel\s+invoice$/i.test(line));
+  if (invoiceHeading) return 'Travel invoice';
+
+  const firstHeading = topLines.find(isValidHeadingLine);
   if (!firstHeading) return undefined;
 
   const headingIndex = topLines.indexOf(firstHeading);
@@ -439,13 +620,13 @@ function parseTopHeadingName(lines: string[]): string | undefined {
 
   if (
     nextLine &&
-    nextLine.length >= 3 &&
+    nextLine.length >= 2 &&
     nextLine.length <= 25 &&
-    !isNoisyTopLine(nextLine) &&
-    !/\b(invoice|receipt|bill|quick\s*bill|tax|phone|mobile|tel|contact|address|road|rd|street|date|total|cash|pay\s*mode|powered\s*by)\b/i.test(
+    isValidHeadingLine(nextLine) &&
+    !/\d/.test(nextLine) &&
+    /^(?:pvt\.?|ltd\.?|inc\.?|llc|corp\.?|co\.?|group|holdings|enterprises|solutions|technologies|hub|services|agency|travel|food\s*court)\b/i.test(
       nextLine
-    ) &&
-    !/\d/.test(nextLine)
+    )
   ) {
     return `${firstHeading} ${nextLine}`;
   }
@@ -467,7 +648,9 @@ function parseExpenseCategory(
   return {};
 }
 
-export async function extractReceiptText(uri: string): Promise<string> {
+export async function extractReceiptText(
+  uri: string
+): Promise<{ text: string; positionedLines?: PositionedLine[] }> {
   if (Platform.OS === 'web') {
     const worker = await createWorker('eng');
     try {
@@ -475,7 +658,19 @@ export async function extractReceiptText(uri: string): Promise<string> {
         tessedit_pageseg_mode: '6' as never,
       });
       const result = await worker.recognize(uri);
-      return result.data.text;
+      const positionedLines: PositionedLine[] = [];
+      for (const block of result.data.blocks ?? []) {
+        for (const paragraph of block.paragraphs ?? []) {
+          for (const line of paragraph.lines ?? []) {
+            positionedLines.push({
+              text: line.text,
+              top: line.bbox.y0,
+              height: Math.max(1, line.bbox.y1 - line.bbox.y0),
+            });
+          }
+        }
+      }
+      return { text: result.data.text, positionedLines };
     } finally {
       await worker.terminate();
     }
@@ -483,7 +678,18 @@ export async function extractReceiptText(uri: string): Promise<string> {
 
   try {
     const result = await TextRecognition.recognize(uri);
-    return result.text;
+    const positionedLines: PositionedLine[] = [];
+    for (const block of result.blocks ?? []) {
+      for (const line of block.lines ?? []) {
+        const frame = line.frame;
+        positionedLines.push({
+          text: line.text,
+          top: frame?.top ?? 0,
+          height: Math.max(1, frame?.height ?? 0),
+        });
+      }
+    }
+    return { text: result.text, positionedLines };
   } catch (error) {
     if (error instanceof Error && error.message.includes("doesn't seem to be linked")) {
       throw new Error(
@@ -494,13 +700,18 @@ export async function extractReceiptText(uri: string): Promise<string> {
   }
 }
 
-export function parseReceiptText(text: string): ReceiptDetails {
+export function parseReceiptText(
+  input: string | { text: string; positionedLines?: PositionedLine[] }
+): ReceiptDetails {
+  const text = typeof input === 'string' ? input : input.text;
+  const positionedLines = typeof input === 'string' ? undefined : input.positionedLines;
+
   const lines = text
     .split(/\r?\n/)
     .map(line => line.replace(/\s+/g, ' ').trim())
     .filter(Boolean);
 
-  const topHeading = parseTopHeadingName(lines);
+  const topHeading = parseTopHeadingName(lines, positionedLines);
   const parsedBill = parseBillNumber(lines);
   const description = formatBillDescription(parsedBill.billNumber, parsedBill.labelType);
   const parsedCategory = parseExpenseCategory(lines, topHeading, topHeading);
@@ -513,6 +724,6 @@ export function parseReceiptText(text: string): ReceiptDetails {
     expenseCategoryId: parsedCategory.categoryId,
     billNumber: parsedBill.billNumber,
     total: parseTotal(lines),
-    date: lines.map(parseReceiptDate).find(Boolean),
+    date: parseInvoiceDate(lines),
   };
 }

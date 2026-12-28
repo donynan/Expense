@@ -484,7 +484,7 @@ export default function AddLineItemScreen() {
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Image</Text>
             <Text style={styles.imageHint}>
-              The API assigns the line ID when this item is saved.
+              The line ID is assigned automatically when this item is saved.
             </Text>
             {imageUri ? (
               <View>
