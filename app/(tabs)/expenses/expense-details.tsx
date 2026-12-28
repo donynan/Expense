@@ -73,7 +73,8 @@ export default function ExpenseDetailScreen() {
     setIsLoadingLines(true);
     setLineItemsError(null);
     try {
-      await Promise.all([refreshExpenses(), loadExpenseDetails(id)]);
+      await refreshExpenses();
+      await loadExpenseDetails(id);
     } catch (error) {
       setLineItemsError(error instanceof Error ? error.message : 'Unable to load expense details.');
     } finally {
@@ -105,7 +106,8 @@ export default function ExpenseDetailScreen() {
     let isCurrent = true;
     setIsLoadingLines(true);
     setLineItemsError(null);
-    loadExpenseDetails(id)
+    refreshExpenses()
+      .then(() => loadExpenseDetails(id))
       .catch(error => {
         if (isCurrent) {
           setLineItemsError(error instanceof Error ? error.message : 'Unable to load expense details.');
@@ -118,7 +120,7 @@ export default function ExpenseDetailScreen() {
     return () => {
       isCurrent = false;
     };
-  }, [id, loadExpenseDetails]);
+  }, [id, loadExpenseDetails, refreshExpenses]);
 
   useEffect(() => {
     if (expense) {

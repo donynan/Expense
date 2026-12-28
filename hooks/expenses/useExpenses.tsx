@@ -293,7 +293,19 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
         loadedExpenses.push(...result.Data.map(mapExpense));
       }
 
-      setExpenses(loadedExpenses);
+      setExpenses(previous =>
+        loadedExpenses.map(loadedExpense => {
+          const existingExpense = previous.find(expense => expense.id === loadedExpense.id);
+          return existingExpense?.lineItemsLoaded
+            ? {
+                ...loadedExpense,
+                lineItems: existingExpense.lineItems,
+                lineItemsLoaded: true,
+                cost: existingExpense.cost,
+              }
+            : loadedExpense;
+        })
+      );
     } catch (loadError) {
       setError(getErrorMessage(loadError));
     } finally {
@@ -387,8 +399,26 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    setExpenses(previous =>
-      previous.map(expense =>
+    const expenseDetails = mapExpense({
+      ...result.Data,
+      ExpenseLines: null,
+    });
+
+    setExpenses(previous => {
+      const existingExpense = previous.find(expense => expense.id === expenseId);
+      if (!existingExpense) {
+        return [
+          ...previous,
+          {
+            ...expenseDetails,
+            lineItems,
+            lineItemsLoaded: true,
+            cost: totalAmount,
+          },
+        ];
+      }
+
+      return previous.map(expense =>
         expense.id === expenseId
           ? {
               ...expense,
@@ -397,8 +427,8 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
               cost: totalAmount,
             }
           : expense
-      )
-    );
+      );
+    });
   }, []);
 
   const loadExpenseCategories = useCallback(async (): Promise<ExpenseCategory[]> => {
