@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node server/dev.mjs",
     "dev:expo": "expo start",
-    "dev:azure-api": "node server/azure-bill-api.mjs",
+    "dev:gemini-api": "node server/gemini-bill-api.mjs",
     "build:web": "expo export --platform web",
     "lint": "expo lint"
   },
@@ -19,6 +19,7 @@
     "expo-blur": "~14.1.5",
     "expo-camera": "~16.1.11",
     "expo-constants": "~17.1.6",
+    "expo-document-picker": "~13.1.6",
     "expo-file-system": "~18.1.11",
     "expo-font": "~13.3.1",
     "expo-haptics": "~14.1.4",

@@ -6,8 +6,8 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const expoCli = resolve(projectRoot, 'node_modules/expo/bin/cli');
 const processes = [
   {
-    name: 'Azure bill API',
-    child: spawn(process.execPath, ['server/azure-bill-api.mjs'], {
+    name: 'Gemini bill API',
+    child: spawn(process.execPath, ['server/gemini-bill-api.mjs'], {
       cwd: projectRoot,
       stdio: 'inherit',
     }),

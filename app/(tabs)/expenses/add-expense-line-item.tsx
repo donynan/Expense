@@ -9,18 +9,19 @@ import {
   Alert,
   Image,
   Modal,
-  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system';
 import { useExpenses } from '@/hooks/expenses/useExpenses';
 import { ExpenseCategory, LineItem } from '@/types';
 import { NavigationHeader } from '@/components/common/NavigationHeader';
 import { DatePickerField } from '@/components/common/DatePickerField';
 import { useToast } from '@/components/common/ToastProvider';
 import { extractReceiptText, parseReceiptText } from '@/utils/ocr/receiptOcr';
-import { extractBillWithAzure } from '@/utils/ocr/azureBillExtraction';
+import { extractBillWithGemini } from '@/utils/ocr/geminiBillExtraction';
 
 function getNextLinePatternId(lineItems: LineItem[]): number {
   return (
@@ -48,6 +49,7 @@ export default function AddLineItemScreen() {
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory | null>(null);
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
+  const [isExtractionMethodPickerOpen, setIsExtractionMethodPickerOpen] = useState(false);
   const [isLoadingCategories, setIsLoadingCategories] = useState(true);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [cost, setCost] = useState('');
@@ -62,10 +64,18 @@ export default function AddLineItemScreen() {
   const [isExtractingReceipt, setIsExtractingReceipt] = useState(false);
   const [receiptExtractionMessage, setReceiptExtractionMessage] = useState<string | null>(null);
   const [receiptExtractionError, setReceiptExtractionError] = useState<string | null>(null);
-  const [isExtractingAzure, setIsExtractingAzure] = useState(false);
-  const [azureExtractionMessage, setAzureExtractionMessage] = useState<string | null>(null);
-  const [azureExtractionError, setAzureExtractionError] = useState<string | null>(null);
+  const [isExtractingGemini, setIsExtractingGemini] = useState(false);
+  const [geminiExtractionMessage, setGeminiExtractionMessage] = useState<string | null>(null);
+  const [geminiExtractionError, setGeminiExtractionError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const clearExtractedFields = () => {
+    setName('');
+    setDescription('');
+    setSelectedCategory(null);
+    setCost('');
+    setDate('');
+  };
 
   const refreshCategories = useCallback(async () => {
     setIsLoadingCategories(true);
@@ -90,30 +100,51 @@ export default function AddLineItemScreen() {
   );
 
   const pickImage = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Permission required', 'Allow photo library access to attach a receipt.');
-      return;
-    }
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/*'],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.8,
-      base64: true,
-    });
-
-    if (!result.canceled) {
       const asset = result.assets[0];
+      const mimeType = asset.mimeType || 'application/octet-stream';
+      let base64: string | undefined;
+
+      if (typeof window !== 'undefined') {
+        const response = await fetch(asset.uri);
+        const blob = await response.blob();
+        base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const value = String(reader.result);
+            resolve(value.split(',')[1] || '');
+          };
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+      } else {
+        base64 = await FileSystem.readAsStringAsync(asset.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+      }
+
+      clearExtractedFields();
       setImageUri(asset.uri);
-      setImageBase64(asset.base64 || undefined);
-      setImageMimeType(asset.mimeType || 'image/jpeg');
-      setImageName(asset.fileName?.replace(/\.[^.]+$/, '') || `receipt-${Date.now()}`);
+      setImageBase64(base64 || undefined);
+      setImageMimeType(mimeType);
+      setImageName(asset.name.replace(/\.[^.]+$/, '') || `receipt-${Date.now()}`);
       setReceiptExtractionMessage(null);
       setReceiptExtractionError(null);
-      setAzureExtractionMessage(null);
-      setAzureExtractionError(null);
-      await extractReceiptDetails(asset.uri);
+      setGeminiExtractionMessage(null);
+      setGeminiExtractionError(null);
+
+      setIsExtractionMethodPickerOpen(true);
+    } catch (error) {
+      Alert.alert(
+        'Unable to select file',
+        error instanceof Error ? error.message : 'Please choose a PDF or image.'
+      );
     }
   };
 
@@ -133,15 +164,16 @@ export default function AddLineItemScreen() {
 
     if (!result.canceled) {
       const asset = result.assets[0];
+      clearExtractedFields();
       setImageUri(asset.uri);
       setImageBase64(asset.base64 || undefined);
       setImageMimeType(asset.mimeType || 'image/jpeg');
       setImageName(asset.fileName?.replace(/\.[^.]+$/, '') || `receipt-${Date.now()}`);
       setReceiptExtractionMessage(null);
       setReceiptExtractionError(null);
-      setAzureExtractionMessage(null);
-      setAzureExtractionError(null);
-      await extractReceiptDetails(asset.uri);
+      setGeminiExtractionMessage(null);
+      setGeminiExtractionError(null);
+      setIsExtractionMethodPickerOpen(true);
     }
   };
 
@@ -149,6 +181,8 @@ export default function AddLineItemScreen() {
     setIsExtractingReceipt(true);
     setReceiptExtractionMessage(null);
     setReceiptExtractionError(null);
+    setGeminiExtractionMessage(null);
+    setGeminiExtractionError(null);
     try {
       const text = await extractReceiptText(uri);
       const receipt = parseReceiptText(text);
@@ -211,40 +245,62 @@ export default function AddLineItemScreen() {
     }
   };
 
-  const extractBillWithAzureAi = async () => {
+  const extractBillWithGeminiAi = async () => {
     if (!imageBase64) {
-      setAzureExtractionError('Please replace the image to prepare it for Azure AI extraction.');
+      setGeminiExtractionError('Please replace the image to prepare it for Gemini extraction.');
       return;
     }
 
-    setIsExtractingAzure(true);
-    setAzureExtractionMessage(null);
-    setAzureExtractionError(null);
+    setIsExtractingGemini(true);
+    setGeminiExtractionMessage(null);
+    setGeminiExtractionError(null);
+    setReceiptExtractionMessage(null);
+    setReceiptExtractionError(null);
     try {
-      const bill = await extractBillWithAzure(imageBase64, imageMimeType);
+      const bill = await extractBillWithGemini(imageBase64, imageMimeType);
       const description = bill.description || bill.billNumber;
       const foundCount = [
         bill.vendorName,
         description,
         bill.total,
         bill.date,
+        bill.category,
       ].filter(Boolean).length;
       if (foundCount === 0) {
-        throw new Error('Azure AI could not read bill details. Try a clearer image.');
+        throw new Error('Gemini could not read bill details. Try a clearer image.');
       }
 
       setName(bill.vendorName || '');
       setDescription(description || '');
       setCost(bill.total || '');
       setDate(bill.date || '');
-      setAzureExtractionMessage(`Azure AI found ${foundCount} of 4 details. Review before saving.`);
+      const category = bill.category
+        ? categories.find(
+            item => item.name.toLowerCase() === bill.category?.toLowerCase()
+          )
+        : undefined;
+      setSelectedCategory(category || null);
+      setGeminiExtractionMessage(`Gemini found ${foundCount} of 5 details. Review before saving.`);
     } catch (error) {
-      setAzureExtractionError(
-        error instanceof Error ? error.message : 'Azure AI bill extraction failed. Please try again.'
+      setGeminiExtractionError(
+        error instanceof Error ? error.message : 'Gemini bill extraction failed. Please try again.'
       );
     } finally {
-      setIsExtractingAzure(false);
+      setIsExtractingGemini(false);
     }
+  };
+
+  const chooseExtractionMethod = (method: 'local' | 'gemini') => {
+    setIsExtractionMethodPickerOpen(false);
+    setReceiptExtractionMessage(null);
+    setReceiptExtractionError(null);
+    setGeminiExtractionMessage(null);
+    setGeminiExtractionError(null);
+    if (method === 'local') {
+      if (imageUri) void extractReceiptDetails(imageUri);
+      return;
+    }
+    void extractBillWithGeminiAi();
   };
 
   if (!expense) {
@@ -383,6 +439,58 @@ export default function AddLineItemScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={isExtractionMethodPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsExtractionMethodPickerOpen(false)}
+      >
+        <View style={styles.extractionMethodBackdrop}>
+          <View style={styles.extractionMethodCard}>
+            <Text style={styles.extractionMethodTitle}>Choose extraction method</Text>
+            <Text style={styles.extractionMethodHint}>
+              Select how you want to read this bill.
+            </Text>
+            <TouchableOpacity
+              style={styles.extractionMethodButton}
+              onPress={() => chooseExtractionMethod('gemini')}
+            >
+              <Ionicons name="cloud-outline" size={22} color="#0078d4" />
+              <View style={styles.extractionMethodTextBlock}>
+                <Text style={styles.extractionMethodButtonTitle}>Gemini AI</Text>
+                <Text style={styles.extractionMethodButtonHint}>
+                  Best for PDF and complex bill images
+                </Text>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.extractionMethodButton,
+                !imageMimeType.startsWith('image/') && styles.disabledExtractionMethod,
+              ]}
+              onPress={() => chooseExtractionMethod('local')}
+              disabled={!imageMimeType.startsWith('image/')}
+            >
+              <Ionicons name="scan-outline" size={22} color="#0078d4" />
+              <View style={styles.extractionMethodTextBlock}>
+                <Text style={styles.extractionMethodButtonTitle}>Extract bill details</Text>
+                <Text style={styles.extractionMethodButtonHint}>
+                  {imageMimeType.startsWith('image/')
+                    ? 'Read the image on this device'
+                    : 'Local extraction supports images only'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.extractionMethodCancel}
+              onPress={() => setIsExtractionMethodPickerOpen(false)}
+            >
+              <Text style={styles.extractionMethodCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
       <ScrollView>
         <Text style={styles.header}>Add Line Item to {expense.title}</Text>
 
@@ -493,35 +601,36 @@ export default function AddLineItemScreen() {
                   <TouchableOpacity
                     style={styles.imageButton}
                     onPress={pickImage}
-                    disabled={isExtractingReceipt || isExtractingAzure}
+                    disabled={isExtractingReceipt || isExtractingGemini}
                   >
                     <Text style={styles.imageButtonText}>Replace image</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.imageButton}
                     onPress={() => {
+                      clearExtractedFields();
                       setImageUri(undefined);
                       setImageBase64(undefined);
+                      setImageMimeType('image/jpeg');
+                      setImageName('');
+                      setReceiptExtractionMessage(null);
+                      setReceiptExtractionError(null);
+                      setGeminiExtractionMessage(null);
+                      setGeminiExtractionError(null);
                     }}
-                    disabled={isExtractingReceipt || isExtractingAzure}
+                    disabled={isExtractingReceipt || isExtractingGemini}
                   >
                     <Text style={styles.removeImageText}>Remove</Text>
                   </TouchableOpacity>
                 </View>
                 <TouchableOpacity
                   style={styles.extractButton}
-                  onPress={() => void extractReceiptDetails(imageUri)}
-                  disabled={isExtractingReceipt || isExtractingAzure}
+                  onPress={() => setIsExtractionMethodPickerOpen(true)}
+                  disabled={isExtractingReceipt || isExtractingGemini}
                   accessibilityRole="button"
                 >
-                  {isExtractingReceipt ? (
-                    <ActivityIndicator size="small" color="#0078d4" />
-                  ) : (
-                    <Ionicons name="scan-outline" size={18} color="#0078d4" />
-                  )}
-                  <Text style={styles.extractButtonText}>
-                    {isExtractingReceipt ? 'Reading bill...' : 'Extract bill details'}
-                  </Text>
+                  <Ionicons name="sparkles-outline" size={18} color="#0078d4" />
+                  <Text style={styles.extractButtonText}>Extract image</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -529,15 +638,15 @@ export default function AddLineItemScreen() {
                 <TouchableOpacity
                   style={styles.imageButton}
                   onPress={pickImage}
-                  disabled={isExtractingReceipt || isExtractingAzure}
+                  disabled={isExtractingReceipt || isExtractingGemini}
                 >
                   <Ionicons name="images-outline" size={20} color="#0078d4" />
-                  <Text style={styles.imageButtonText}>Choose Photo</Text>
+                  <Text style={styles.imageButtonText}>Choose PDF / Image</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.imageButton}
                   onPress={takePhoto}
-                  disabled={isExtractingReceipt || isExtractingAzure}
+                  disabled={isExtractingReceipt || isExtractingGemini}
                 >
                   <Ionicons name="camera-outline" size={20} color="#0078d4" />
                   <Text style={styles.imageButtonText}>Scan Receipt</Text>
@@ -553,31 +662,14 @@ export default function AddLineItemScreen() {
             {receiptExtractionError && (
               <Text style={styles.extractionError}>{receiptExtractionError}</Text>
             )}
-            {imageUri && (
-              <TouchableOpacity
-                style={styles.extractButton}
-                onPress={() => void extractBillWithAzureAi()}
-                disabled={isExtractingReceipt || isExtractingAzure}
-                accessibilityRole="button"
-              >
-                {isExtractingAzure ? (
-                  <ActivityIndicator size="small" color="#0078d4" />
-                ) : (
-                  <Ionicons name="cloud-outline" size={18} color="#0078d4" />
-                )}
-                <Text style={styles.extractButtonText}>
-                  {isExtractingAzure ? 'Extracting with Azure AI...' : 'Extract with Azure AI'}
-                </Text>
-              </TouchableOpacity>
+            {isExtractingGemini && (
+              <Text style={styles.extractionMessage}>Sending bill to Gemini for analysis...</Text>
             )}
-            {isExtractingAzure && (
-              <Text style={styles.extractionMessage}>Sending bill to Azure AI for analysis...</Text>
+            {geminiExtractionMessage && (
+              <Text style={styles.extractionMessage}>{geminiExtractionMessage}</Text>
             )}
-            {azureExtractionMessage && (
-              <Text style={styles.extractionMessage}>{azureExtractionMessage}</Text>
-            )}
-            {azureExtractionError && (
-              <Text style={styles.extractionError}>{azureExtractionError}</Text>
+            {geminiExtractionError && (
+              <Text style={styles.extractionError}>{geminiExtractionError}</Text>
             )}
           </View>
         </View>
@@ -722,6 +814,69 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  extractionMethodBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  extractionMethodCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+  },
+  extractionMethodTitle: {
+    color: '#222',
+    fontSize: 20,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  extractionMethodHint: {
+    color: '#667085',
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 6,
+    marginBottom: 18,
+  },
+  extractionMethodButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#d0e7fa',
+    backgroundColor: '#f7fbff',
+    marginBottom: 10,
+  },
+  disabledExtractionMethod: {
+    opacity: 0.45,
+  },
+  extractionMethodTextBlock: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  extractionMethodButtonTitle: {
+    color: '#222',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  extractionMethodButtonHint: {
+    color: '#667085',
+    fontSize: 13,
+    marginTop: 3,
+  },
+  extractionMethodCancel: {
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  extractionMethodCancelText: {
+    color: '#0078d4',
+    fontSize: 15,
+    fontWeight: '700',
   },
   categoryPickerCard: {
     maxHeight: '75%',
