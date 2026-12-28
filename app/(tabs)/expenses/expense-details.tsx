@@ -62,7 +62,7 @@ export default function ExpenseDetailScreen() {
   const [deletingLineItemId, setDeletingLineItemId] = useState<string | null>(null);
   const [lineItemToDelete, setLineItemToDelete] = useState<LineItem | null>(null);
   const [lineItemsError, setLineItemsError] = useState<string | null>(null);
-  const [sortField, setSortField] = useState<LineItemSortField | 'pattern'>('date');
+  const [sortField, setSortField] = useState<LineItemSortField | 'pattern'>('pattern');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
 
   const expense = getExpenseById(id || '');

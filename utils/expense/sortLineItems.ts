@@ -23,7 +23,7 @@ export function sortLineItemsByPattern(lineItems: LineItem[]): LineItem[] {
     const patternDifference =
       (left.linePatternId ?? Number.MAX_SAFE_INTEGER) -
       (right.linePatternId ?? Number.MAX_SAFE_INTEGER);
-    return patternDifference;
+    return patternDifference || left.id.localeCompare(right.id);
   });
 }
 
@@ -49,7 +49,7 @@ export function sortLineItemsBy(
 }
 
 export function normalizeLinePatternIds(lineItems: LineItem[]): LineItem[] {
-  return sortLineItems(lineItems).map((lineItem, index) => ({
+  return sortLineItemsByPattern(lineItems).map((lineItem, index) => ({
     ...lineItem,
     linePatternId: index + 1,
   }));
