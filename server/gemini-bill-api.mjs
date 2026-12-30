@@ -27,6 +27,22 @@ function loadLocalEnvironment() {
 
 loadLocalEnvironment();
 
+// Local development environments may set a placeholder HTTPS proxy (for
+// example 127.0.0.1:9). Azure Blob uploads should connect directly to the
+// configured storage account instead of attempting that unavailable proxy.
+const azureAccountName = process.env.AZURE_ACCOUNT_NAME;
+if (azureAccountName) {
+  const noProxyKey = process.env.NO_PROXY !== undefined ? 'NO_PROXY' : 'no_proxy';
+  const noProxyHosts = (process.env[noProxyKey] || '')
+    .split(',')
+    .map(host => host.trim())
+    .filter(Boolean);
+  const azureBlobHost = `${azureAccountName}.blob.core.windows.net`;
+  if (!noProxyHosts.includes(azureBlobHost)) noProxyHosts.push(azureBlobHost);
+  process.env[noProxyKey] = noProxyHosts.join(',');
+  process.env[noProxyKey === 'NO_PROXY' ? 'no_proxy' : 'NO_PROXY'] = noProxyHosts.join(',');
+}
+
 const allowedOrigins = (process.env.BILL_AI_ALLOWED_ORIGINS ||
   'http://localhost:8081,http://127.0.0.1:8081')
   .split(',')

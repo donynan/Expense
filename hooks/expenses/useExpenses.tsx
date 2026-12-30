@@ -374,6 +374,23 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
 
     const loadedLineItems = (result.Data.ExpenseLines || []).map(mapExpenseLine);
     const lineItems = normalizeLinePatternIds(loadedLineItems);
+
+    // The expense API can return duplicate LinePatternId values (often all 1).
+    // Normalizing only in React makes the UI look ordered but leaves the saved
+    // records unchanged. Persist the repaired positions so later reads and
+    // newly added line items use the same sequence.
+    const normalizedById = new Map(lineItems.map(item => [item.id, item]));
+    for (const original of loadedLineItems) {
+      const normalized = normalizedById.get(original.id);
+      if (normalized && original.linePatternId !== normalized.linePatternId) {
+        await saveExpenseLine(
+          expenseId,
+          { action: 'UPDATE', lineItem: normalized },
+          auth.token
+        );
+      }
+    }
+
     const expenseDetails = mapExpense({
       ...result.Data,
       ExpenseLines: null,
@@ -684,10 +701,17 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
       throw new Error('Your session has expired. Please sign in again.');
     }
 
-    const previousIds = new Set(
-      expenses.find(expense => expense.id === expenseId)?.lineItems.map(item => item.id) || []
-    );
-    await saveExpenseLine(expenseId, { action: 'ADD', lineItem }, auth.token);
+    // Always derive the next position from a fresh server read. The add form
+    // can be opened while the cached expense still has no line details, which
+    // otherwise makes every new line appear to be position 1.
+    const currentLineItems = await loadExpenseDetails(expenseId);
+    const previousIds = new Set(currentLineItems.map(item => item.id));
+    const nextLinePatternId = currentLineItems.reduce(
+      (highest, item) => Math.max(highest, item.linePatternId ?? 0),
+      0
+    ) + 1;
+    const lineItemToSave = { ...lineItem, linePatternId: nextLinePatternId };
+    await saveExpenseLine(expenseId, { action: 'ADD', lineItem: lineItemToSave }, auth.token);
     let refreshedLines: LineItem[];
     try {
       refreshedLines = await loadExpenseDetails(expenseId);
