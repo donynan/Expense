@@ -11,6 +11,7 @@ import { formatCurrency } from '@/utils/expense/formatters';
 import { ExpenseCategory, LineItem } from '@/types';
 import { DatePickerField } from '@/components/common/DatePickerField';
 import { useToast } from '@/components/common/ToastProvider';
+import { uploadReceiptToServer } from '@/utils/expense/uploadReceiptToServer';
 import { SwipeDismissSheet } from '@/components/common/SwipeDismissSheet';
 import {
   sortLineItemsBy,
@@ -25,7 +26,6 @@ export default function ExpenseDetailScreen() {
     isLoading,
     getExpenseById,
     loadExpenseDetails,
-    refreshExpenses,
     updateExpense,
     deleteExpense,
     updateLineItem,
@@ -57,6 +57,8 @@ export default function ExpenseDetailScreen() {
   const [linePatternId, setLinePatternId] = useState('');
   const [lineDate, setLineDate] = useState('');
   const [lineImageUri, setLineImageUri] = useState<string | undefined>();
+  const [lineImageName, setLineImageName] = useState('');
+  const [lineImageMimeType, setLineImageMimeType] = useState('image/jpeg');
   const [isLoadingLines, setIsLoadingLines] = useState(true);
   const [movingLineItemId, setMovingLineItemId] = useState<string | null>(null);
   const [deletingLineItemId, setDeletingLineItemId] = useState<string | null>(null);
@@ -73,7 +75,6 @@ export default function ExpenseDetailScreen() {
     setIsLoadingLines(true);
     setLineItemsError(null);
     try {
-      await refreshExpenses();
       await loadExpenseDetails(id);
     } catch (error) {
       setLineItemsError(error instanceof Error ? error.message : 'Unable to load expense details.');
@@ -106,8 +107,7 @@ export default function ExpenseDetailScreen() {
     let isCurrent = true;
     setIsLoadingLines(true);
     setLineItemsError(null);
-    refreshExpenses()
-      .then(() => loadExpenseDetails(id))
+    loadExpenseDetails(id)
       .catch(error => {
         if (isCurrent) {
           setLineItemsError(error instanceof Error ? error.message : 'Unable to load expense details.');
@@ -120,7 +120,7 @@ export default function ExpenseDetailScreen() {
     return () => {
       isCurrent = false;
     };
-  }, [id, loadExpenseDetails, refreshExpenses]);
+  }, [id, loadExpenseDetails]);
 
   useEffect(() => {
     if (expense) {
@@ -205,6 +205,8 @@ export default function ExpenseDetailScreen() {
     setLinePatternId(String(lineItem.linePatternId ?? 1));
     setLineDate(lineItem.date.slice(0, 10));
     setLineImageUri(lineItem.imageUri);
+    setLineImageName(lineItem.imageName || lineItem.name || 'receipt');
+    setLineImageMimeType(/\.png(?:[?#]|$)/i.test(lineItem.imageUri || '') ? 'image/png' : 'image/jpeg');
     setIsCategoryPickerOpen(false);
     setIsEditingLineItem(true);
   };
@@ -237,19 +239,24 @@ export default function ExpenseDetailScreen() {
       Alert.alert('Error', `Line position must be between 1 and ${expense.lineItems.length}`);
       return;
     }
-    if (
-      editingLineItem.expenseId &&
-      lineImageUri &&
-      lineImageUri !== editingLineItem.imageUri &&
-      !/^https?:\/\//i.test(lineImageUri)
-    ) {
-      Alert.alert('Receipt upload required', 'Only a receipt URL can be saved. Uploading a new receipt is not available.');
-      return;
-    }
-
     setIsSavingLineItem(true);
     try {
       const positionChanged = editingLineItem.linePatternId !== newPosition;
+      let imageUri = lineImageUri;
+      let imageName = lineImageUri ? lineImageName : '';
+      if (lineImageUri && lineImageUri !== editingLineItem.imageUri && !/^https?:\/\//i.test(lineImageUri)) {
+        const safeImageName = lineImageName.trim()
+          .replace(/\.(jpe?g|png|gif|webp|heic|heif|bmp|pdf)$/i, '')
+          .replace(/[^a-z0-9_-]/gi, '_') || `receipt_${Date.now()}`;
+        const uploaded = await uploadReceiptToServer({
+          expenseId: expense.id,
+          fileUri: lineImageUri,
+          fileName: safeImageName,
+          mimeType: lineImageMimeType,
+        });
+        imageUri = uploaded.imageUrl;
+        imageName = uploaded.imageName;
+      }
       await updateLineItem(expense.id, {
         ...editingLineItem,
         name: lineName.trim(),
@@ -259,7 +266,8 @@ export default function ExpenseDetailScreen() {
         cost: Number(lineCost),
         linePatternId: newPosition,
         date: `${lineDate.slice(0, 10)}T00:00:00`,
-        imageUri: lineImageUri,
+        imageUri,
+        imageName,
       });
       setIsEditingLineItem(false);
       showToast(
@@ -358,7 +366,12 @@ export default function ExpenseDetailScreen() {
       allowsEditing: true,
       quality: 0.8,
     });
-    if (!result.canceled) setLineImageUri(result.assets[0].uri);
+    if (!result.canceled) {
+      const asset = result.assets[0];
+      setLineImageUri(asset.uri);
+      setLineImageName(asset.fileName?.replace(/\.[^.]+$/, '') || 'receipt');
+      setLineImageMimeType(asset.mimeType || 'image/jpeg');
+    }
   };
 
   const takeLineItemPhoto = async () => {
@@ -372,7 +385,12 @@ export default function ExpenseDetailScreen() {
       allowsEditing: true,
       quality: 0.8,
     });
-    if (!result.canceled) setLineImageUri(result.assets[0].uri);
+    if (!result.canceled) {
+      const asset = result.assets[0];
+      setLineImageUri(asset.uri);
+      setLineImageName(asset.fileName?.replace(/\.[^.]+$/, '') || 'receipt');
+      setLineImageMimeType(asset.mimeType || 'image/jpeg');
+    }
   };
 
   if (!expense) {
@@ -426,7 +444,13 @@ export default function ExpenseDetailScreen() {
           <View style={styles.metadataRow}>
             <View style={styles.metadataColumn}>
               <Text style={styles.amountLabel}>STATUS</Text>
-              <Text style={styles.fieldValue}>{expense.recordStatus || '-'}</Text>
+              <Text style={styles.fieldValue}>
+                {expense.recordStatus?.toUpperCase() === 'Y'
+                  ? 'Active'
+                  : expense.recordStatus?.toUpperCase() === 'N'
+                    ? 'Inactive'
+                    : '-'}
+              </Text>
             </View>
             <View style={styles.metadataColumn}>
               <Text style={styles.amountLabel}>USER ID</Text>

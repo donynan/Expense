@@ -92,14 +92,14 @@ interface ExpenseContextValue {
   refreshExpenses: () => Promise<void>;
   loadExpenseCategories: () => Promise<ExpenseCategory[]>;
   manageExpenseCategory: (input: ManageExpenseCategoryInput) => Promise<void>;
-  loadExpenseDetails: (expenseId: string) => Promise<void>;
+  loadExpenseDetails: (expenseId: string) => Promise<LineItem[]>;
   getStatusTotals: () => Record<ExpenseStatus, number>;
   getExpenseById: (id: string) => Expense | undefined;
   addExpense: (expense: Expense) => void;
   createExpense: (input: CreateExpenseInput) => Promise<void>;
   updateExpense: (updatedExpense: Expense) => Promise<void>;
   deleteExpense: (expenseId: string) => Promise<void>;
-  addLineItem: (expenseId: string, lineItem: NewExpenseLine) => Promise<void>;
+  addLineItem: (expenseId: string, lineItem: NewExpenseLine) => Promise<LineItem>;
   deleteLineItem: (expenseId: string, lineId: string) => Promise<void>;
   updateLineItem: (expenseId: string, updatedLineItem: LineItem) => Promise<void>;
 }
@@ -159,6 +159,9 @@ async function saveExpenseLine(
   token: string
 ): Promise<void> {
   const { action, lineItem } = input;
+  if (action === 'UPDATE' && !lineItem.id) {
+    throw new Error('The expense line is missing its ID. Refresh the expense and try again.');
+  }
   const response = await fetch(`${API_BASE_URL}/api/Expense/ManageExpenseLine`, {
     method: 'POST',
     headers: {
@@ -182,29 +185,30 @@ async function saveExpenseLine(
       Status: lineItem.status || 'Y',
       ExpenseDate: lineItem.date,
       LinePatternId: lineItem.linePatternId ?? 0,
-      ImageName: action === 'ADD'
-        ? lineItem.imageName || ''
-        : lineItem.imageUri
-          ? lineItem.imageName || ''
-          : '',
-      ImageURL: lineItem.imageUri || '',
+      ...(action === 'UPDATE' || (lineItem.imageUri && /^https?:\/\//i.test(lineItem.imageUri))
+        ? {
+            ImageName: lineItem.imageUri && /^https?:\/\//i.test(lineItem.imageUri)
+              ? lineItem.imageName || ''
+              : '',
+            ImageURL: lineItem.imageUri && /^https?:\/\//i.test(lineItem.imageUri)
+              ? lineItem.imageUri
+              : '',
+          }
+        : {}),
     }),
   });
 
   let result: { Success?: boolean; Message?: string } | null = null;
+  let responseText = '';
+  let responseWasJson = false;
   if (response.status !== 204) {
-    const responseText = await response.text();
+    responseText = await response.text();
     if (responseText.trim()) {
       try {
         result = JSON.parse(responseText);
+        responseWasJson = true;
       } catch {
-        if (!response.ok) {
-          result = { Message: responseText };
-        } else {
-          throw new Error(
-            `The expense service returned an invalid response (HTTP ${response.status}).`
-          );
-        }
+        // Preserve the exact response below for both logs and the UI.
       }
     }
   }
@@ -218,7 +222,15 @@ async function saveExpenseLine(
       action === 'ADD'
         ? 'Unable to add the expense line.'
         : `Unable to update the expense line (HTTP ${response.status}).`;
-    throw new Error(result?.Message || fallbackMessage);
+    console.error('ManageExpenseLine failed:', {
+      status: response.status,
+      body: responseText,
+    });
+    throw new Error(
+      responseText.trim()
+        ? `HTTP ${response.status}: ${responseWasJson && result?.Message ? result.Message : responseText}`
+        : result?.Message || fallbackMessage
+    );
   }
 }
 
@@ -313,7 +325,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const loadExpenseDetails = useCallback(async (expenseId: string) => {
+  const loadExpenseDetails = useCallback(async (expenseId: string): Promise<LineItem[]> => {
     const savedAuth = await getAuthItemAsync('expense_auth');
     if (!savedAuth) {
       throw new Error('Your session has expired. Please sign in again.');
@@ -362,43 +374,6 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
 
     const loadedLineItems = (result.Data.ExpenseLines || []).map(mapExpenseLine);
     const lineItems = normalizeLinePatternIds(loadedLineItems);
-    const originalPatterns = new Map(
-      loadedLineItems.map(lineItem => [lineItem.id, lineItem.linePatternId])
-    );
-    const changedLineItems = lineItems.filter(
-      lineItem => originalPatterns.get(lineItem.id) !== lineItem.linePatternId
-    );
-
-    if (changedLineItems.length > 0) {
-      const temporaryStart =
-        Math.max(
-          loadedLineItems.length,
-          ...loadedLineItems.map(lineItem => lineItem.linePatternId ?? 0)
-        ) + 1;
-
-      for (const [index, lineItem] of changedLineItems.entries()) {
-        await saveExpenseLine(
-          expenseId,
-          {
-            action: 'UPDATE',
-            lineItem: {
-              ...lineItem,
-              linePatternId: temporaryStart + index,
-            },
-          },
-          auth.token
-        );
-      }
-
-      for (const lineItem of changedLineItems) {
-        await saveExpenseLine(
-          expenseId,
-          { action: 'UPDATE', lineItem },
-          auth.token
-        );
-      }
-    }
-
     const expenseDetails = mapExpense({
       ...result.Data,
       ExpenseLines: null,
@@ -429,6 +404,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
           : expense
       );
     });
+    return lineItems;
   }, []);
 
   const loadExpenseCategories = useCallback(async (): Promise<ExpenseCategory[]> => {
@@ -697,7 +673,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
     setExpenses(previous => previous.filter(expense => expense.id !== expenseId));
   };
 
-  const addLineItem = async (expenseId: string, lineItem: NewExpenseLine) => {
+  const addLineItem = async (expenseId: string, lineItem: NewExpenseLine): Promise<LineItem> => {
     const savedAuth = await getAuthItemAsync('expense_auth');
     if (!savedAuth) {
       throw new Error('Your session has expired. Please sign in again.');
@@ -708,8 +684,23 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
       throw new Error('Your session has expired. Please sign in again.');
     }
 
+    const previousIds = new Set(
+      expenses.find(expense => expense.id === expenseId)?.lineItems.map(item => item.id) || []
+    );
     await saveExpenseLine(expenseId, { action: 'ADD', lineItem }, auth.token);
-    await loadExpenseDetails(expenseId);
+    let refreshedLines: LineItem[];
+    try {
+      refreshedLines = await loadExpenseDetails(expenseId);
+    } catch (refreshError) {
+      throw new Error(`Expense line was added, but its new ID could not be loaded: ${getErrorMessage(refreshError)}`);
+    }
+    const addedLine = refreshedLines
+      .filter(item => !previousIds.has(item.id))
+      .sort((a, b) => (b.createDate || '').localeCompare(a.createDate || ''))[0];
+    if (!addedLine) {
+      throw new Error('Expense line was added, but the server did not return its new line ID.');
+    }
+    return addedLine;
   };
 
   const deleteLineItem = async (expenseId: string, lineId: string) => {
@@ -830,7 +821,27 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
     const sortedLineItems = sortLineItemsByPattern(currentLineItems);
     const currentLineItem = sortedLineItems.find(item => item.id === updatedLineItem.id);
     if (!currentLineItem) {
-      throw new Error('The expense line is no longer available. Refresh the expense and try again.');
+      // An ADD can be followed immediately by an image UPDATE before React
+      // commits the refreshed expense state. The server-issued line ID is
+      // authoritative, so save this update directly and then refresh state.
+      if (!updatedLineItem.id) {
+        throw new Error('The expense line is missing its ID. Refresh the expense and try again.');
+      }
+      const savedAuth = await getAuthItemAsync('expense_auth');
+      if (!savedAuth) {
+        throw new Error('Your session has expired. Please sign in again.');
+      }
+      const auth: { token?: string } = JSON.parse(savedAuth);
+      if (!auth.token) {
+        throw new Error('Your session has expired. Please sign in again.');
+      }
+      await saveExpenseLine(
+        expenseId,
+        { action: 'UPDATE', lineItem: updatedLineItem },
+        auth.token
+      );
+      await loadExpenseDetails(expenseId);
+      return;
     }
 
     const currentPosition =

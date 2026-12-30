@@ -29,7 +29,7 @@ function shutdown(exitCode) {
   for (const { child } of processes) {
     if (child.exitCode === null) child.kill();
   }
-  setTimeout(() => process.exit(exitCode), 1000).unref();
+  setTimeout(() => process.exit(exitCode), 10000).unref();
 }
 
 for (const { name, child } of processes) {

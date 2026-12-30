@@ -30,6 +30,7 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
   const handleBackToLanding = () => {
     if (router.canGoBack()) {
@@ -41,6 +42,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     const normalizedEmail = email.trim();
+    setLoginError('');
 
     if (!normalizedEmail || !password) {
       Alert.alert('Missing details', 'Please enter both your email and password.');
@@ -71,35 +73,41 @@ export default function LoginScreen() {
         }
       );
 
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
+      const accessToken =
+        result?.data?.access_token ??
+        result?.Data?.access_token ??
+        result?.access_token ??
+        result?.AccessToken;
+      const succeeded = result?.Success === true || String(result?.Success).toLowerCase() === 'true';
 
-      if (!response.ok || result?.Success !== true) {
-        const message =
-          typeof result?.Message === 'string'
-            ? result.Message
-            : 'Unable to sign in. Please check your credentials.';
+      if (!response.ok || !succeeded || !accessToken) {
+        const serverMessage =
+          typeof (result?.Message ?? result?.message ?? result?.Error ?? result?.error) === 'string'
+            ? (result.Message ?? result.message ?? result.Error ?? result.error)
+            : '';
+        const message = /(?:email|user\s*name|username).*(?:invalid|incorrect)|(?:invalid|incorrect).*(?:email|user\s*name|username)/i.test(serverMessage)
+          ? 'Email address is incorrect.'
+          : /password.*(?:invalid|incorrect)|(?:invalid|incorrect).*password/i.test(serverMessage)
+            ? 'Password is incorrect.'
+            : 'Email or password is incorrect.';
+        setLoginError(message);
         Alert.alert('Login failed', message);
-        return;
-      }
-
-      if (!result?.data?.access_token) {
-        Alert.alert('Login failed', 'The server did not return an access token.');
         return;
       }
 
       await setAuthItemAsync(
         'expense_auth',
         JSON.stringify({
-          token: result.data.access_token,
-          user: result.data,
+          token: accessToken,
+          user: result?.data ?? result?.Data ?? result,
           rememberMe,
         })
       );
 
       router.replace('/expenses');
     } catch (error) {
-      Alert.alert(
-        'Connection error',
+      setLoginError(
         error instanceof Error ? error.message : 'Unable to connect to the login service.'
       );
     } finally {
@@ -147,7 +155,10 @@ export default function LoginScreen() {
                 <Mail size={20} color="#7a8699" />
                 <TextInput
                   value={email}
-                  onChangeText={setEmail}
+                  onChangeText={(value) => {
+                    setEmail(value);
+                    setLoginError('');
+                  }}
                   placeholder="name@company.com"
                   placeholderTextColor="#a6afbd"
                   style={styles.input}
@@ -163,7 +174,10 @@ export default function LoginScreen() {
                 <LockKeyhole size={20} color="#7a8699" />
                 <TextInput
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={(value) => {
+                    setPassword(value);
+                    setLoginError('');
+                  }}
                   placeholder="Enter your password"
                   placeholderTextColor="#a6afbd"
                   style={styles.input}
@@ -185,6 +199,8 @@ export default function LoginScreen() {
                   )}
                 </Pressable>
               </View>
+
+              {!!loginError && <Text accessibilityRole="alert" style={styles.loginError}>{loginError}</Text>}
 
               <View style={styles.optionsRow}>
                 <Pressable
@@ -383,6 +399,13 @@ const styles = StyleSheet.create({
     color: '#0078d4',
     fontSize: 13,
     fontWeight: '700',
+  },
+  loginError: {
+    color: '#b42318',
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: -4,
+    marginBottom: 14,
   },
   loginButton: {
     height: 56,

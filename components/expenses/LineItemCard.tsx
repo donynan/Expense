@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Platform, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -27,6 +27,7 @@ export function LineItemCard({
 }: LineItemCardProps) {
   const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
   const [isDownloadingImage, setIsDownloadingImage] = useState(false);
+  const isWideLayout = useWindowDimensions().width >= 800;
 
   const downloadImage = async () => {
     if (!lineItem.imageUri) return;
@@ -142,16 +143,37 @@ export function LineItemCard({
         </View>
       </View>
 
-      {lineItem.imageUri && (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={`View receipt image for line ${lineItem.id}`}
-          onPress={() => setIsImageViewerOpen(true)}
-          activeOpacity={0.9}
-        >
-          <Image source={{ uri: lineItem.imageUri }} style={styles.image} resizeMode="contain" />
-        </TouchableOpacity>
-      )}
+      <View style={styles.detailsContent}>
+        <View style={styles.fields}>
+          <InfoField label="Expense Line ID" value={lineItem.id} />
+          <InfoField label="Expense ID" value={lineItem.expenseId} />
+          <InfoField label="Amount" value={formatCurrency(lineItem.cost)} />
+          <InfoField label="Status" value={lineItem.status} />
+          <InfoField label="Expense Date" value={lineItem.date?.slice(0, 10)} />
+          <InfoField label="Line Pattern ID" value={lineItem.linePatternId} />
+          <InfoField label="Expense Name" value={lineItem.name} />
+          <InfoField label="Category Name" value={lineItem.category} />
+          <InfoField label="Category ID" value={lineItem.categoryId} />
+          <InfoField label="Description" value={lineItem.description} wide />
+        </View>
+        {lineItem.imageUri && (
+          <View style={[styles.imageFrame, !isWideLayout && styles.imageFrameSmall]}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`View receipt image for line ${lineItem.id}`}
+              onPress={() => setIsImageViewerOpen(true)}
+              activeOpacity={0.9}
+              style={styles.imageTouchTarget}
+            >
+              <Image
+                source={{ uri: lineItem.imageUri }}
+                style={[styles.image, !isWideLayout && styles.imageSmall]}
+                resizeMode="contain"
+              />
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
 
       <Modal
         visible={isImageViewerOpen}
@@ -191,18 +213,6 @@ export function LineItemCard({
         </View>
       </Modal>
 
-      <View style={styles.fields}>
-        <InfoField label="Expense Line ID" value={lineItem.id} />
-        <InfoField label="Expense ID" value={lineItem.expenseId} />
-        <InfoField label="Expense Name" value={lineItem.name} />
-        <InfoField label="Category Name" value={lineItem.category} />
-        <InfoField label="Category ID" value={lineItem.categoryId} />
-        <InfoField label="Description" value={lineItem.description} wide />
-        <InfoField label="Amount" value={formatCurrency(lineItem.cost)} />
-        <InfoField label="Status" value={lineItem.status} />
-        <InfoField label="Expense Date" value={lineItem.date} />
-        <InfoField label="Line Pattern ID" value={lineItem.linePatternId} />
-      </View>
       {onDelete && (
         <TouchableOpacity
           accessibilityRole="button"
@@ -253,7 +263,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 8,
     backgroundColor: '#f3f8fc',
   },
   headerInfo: {
@@ -324,10 +334,41 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginLeft: 8,
   },
+  detailsContent: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  imageFrame: {
+    width: 196,
+    minHeight: 176,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+    marginRight: 10,
+    marginLeft: 8,
+    padding: 6,
+    borderRadius: 8,
+    backgroundColor: '#f7f9fb',
+  },
+  imageFrameSmall: {
+    width: 128,
+    minHeight: 128,
+    marginRight: 6,
+    marginLeft: 2,
+    padding: 4,
+  },
+  imageTouchTarget: {
+    width: '100%',
+    alignItems: 'center',
+  },
   image: {
     width: '100%',
-    height: 170,
-    backgroundColor: '#f7f9fb',
+    height: 164,
+    alignSelf: 'center',
+  },
+  imageSmall: {
+    height: 116,
   },
   viewer: {
     flex: 1,
@@ -364,17 +405,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   fields: {
+    flex: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',
     paddingHorizontal: 10,
-    paddingTop: 6,
-    paddingBottom: 10,
+    paddingTop: 2,
+    paddingBottom: 4,
   },
   infoField: {
     flexBasis: '50%',
     minWidth: 0,
     paddingHorizontal: 5,
-    paddingTop: 9,
+    paddingTop: 5,
   },
   infoFieldWide: {
     flexBasis: '100%',
@@ -384,12 +426,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     textTransform: 'uppercase',
-    marginBottom: 3,
+    marginBottom: 1,
   },
   fieldValue: {
     color: '#273746',
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 16,
     flexShrink: 1,
   },
 });

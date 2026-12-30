@@ -1,4 +1,6 @@
-import { createServer } from 'node:http';
+import express from 'express';
+import multer from 'multer';
+import { BlobServiceClient, StorageSharedKeyCredential } from '@azure/storage-blob';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -48,29 +50,6 @@ function setCorsHeaders(request, response) {
 function sendJson(response, status, value) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(value));
-}
-
-async function readJsonBody(request) {
-  const chunks = [];
-  let bytesRead = 0;
-
-  for await (const chunk of request) {
-    bytesRead += chunk.length;
-    if (bytesRead > MAX_REQUEST_BYTES) {
-      const error = new Error('The selected bill image is too large. Choose a smaller image.');
-      error.statusCode = 413;
-      throw error;
-    }
-    chunks.push(chunk);
-  }
-
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } catch {
-    const error = new Error('The bill extraction request was invalid.');
-    error.statusCode = 400;
-    throw error;
-  }
 }
 
 function normalizeDate(value) {
@@ -195,78 +174,128 @@ async function extractBill(imageBase64, mimeType) {
   return mapGeminiResult(result);
 }
 
-const server = createServer(async (request, response) => {
+const app = express();
+const receiptUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+app.use((request, response, next) => {
   if (!setCorsHeaders(request, response)) {
-    sendJson(response, 403, { message: 'This origin is not allowed to use the bill API.' });
+    response.status(403).json({ message: 'This origin is not allowed to use the bill API.' });
     return;
   }
-
-  const requestUrl = new URL(request.url || '/', 'http://localhost');
   if (request.method === 'OPTIONS') {
-    response.writeHead(204);
-    response.end();
+    response.sendStatus(204);
     return;
   }
-  if (request.method === 'GET' && requestUrl.pathname === '/health') {
-    sendJson(response, 200, { ok: true });
-    return;
-  }
-  if (request.method !== 'POST' || requestUrl.pathname !== '/api/bill/extract') {
-    sendJson(response, 404, { message: 'Route not found.' });
-    return;
-  }
+  next();
+});
+app.use(express.json({ limit: '15mb' }));
+app.get('/health', (_request, response) => response.json({ ok: true }));
 
+app.post('/api/receipts/upload', receiptUpload.single('file'), async (request, response) => {
   try {
-    const body = await readJsonBody(request);
-    const mimeType = body?.mimeType;
-    const base64 = body?.imageBase64;
+    const file = request.file;
+    if (!file) {
+      response.status(400).json({ success: false, message: 'Receipt file is required.' });
+      return;
+    }
+    const accountName = process.env.AZURE_ACCOUNT_NAME;
+    const accountKey = process.env.AZURE_ACCOUNT_KEY;
+    const containerName = process.env.AZURE_CONTAINER || 'mg-documentstorage';
+    const folder = (process.env.AZURE_FOLDER_NAME || 'expense').replace(/^\/+|\/+$/g, '');
+    const basePath = (process.env.AZURE_PATH ||
+      `https://${accountName}.blob.core.windows.net/${containerName}/`).replace(/\/?$/, '/');
+    if (!accountName || !accountKey) {
+      response.status(503).json({ success: false, message: 'Azure Blob credentials are not configured.' });
+      return;
+    }
+    const expenseId = String(request.body.expenseId || '').replace(/[^a-z0-9_-]/gi, '_');
+    if (!expenseId) {
+      response.status(400).json({ success: false, message: 'Expense ID is required.' });
+      return;
+    }
+    const extMatch = file.originalname.match(/\.(jpe?g|png|webp|gif|pdf)$/i);
+    const ext = extMatch?.[0].toLowerCase() || ({
+      'image/png': '.png',
+      'image/webp': '.webp',
+      'image/gif': '.gif',
+      'application/pdf': '.pdf',
+    }[file.mimetype] || '.jpg');
+    const rawBase = String(request.body.fileName || file.originalname || `receipt_${Date.now()}`);
+    const safeBase = rawBase.replace(/\.(jpe?g|png|webp|gif|pdf)$/i, '')
+      .replace(/[^a-z0-9_-]/gi, '_') || `receipt_${Date.now()}`;
+    const imageName = `${safeBase}${ext}`;
+    const blobName = `${folder}/${expenseId}/${imageName}`;
+    const serviceClient = new BlobServiceClient(
+      `https://${accountName}.blob.core.windows.net`,
+      new StorageSharedKeyCredential(accountName, accountKey)
+    );
+    const blobClient = serviceClient.getContainerClient(containerName).getBlockBlobClient(blobName);
+    await blobClient.uploadData(file.buffer, {
+      blobHTTPHeaders: { blobContentType: file.mimetype || 'image/jpeg' },
+    });
+    response.json({
+      success: true,
+      imageName: safeBase,
+      imageUrl: `${basePath}${blobName}`,
+    });
+  } catch (error) {
+    response.status(500).json({
+      success: false,
+      message: error instanceof Error ? error.message : 'Failed to upload receipt.',
+    });
+  }
+});
+
+app.post('/api/bill/extract', async (request, response) => {
+  try {
+    const mimeType = request.body?.mimeType;
+    const base64 = request.body?.imageBase64;
     const supportedMimeTypes = [
-      'application/pdf',
-      'image/jpeg',
-      'image/png',
-      'image/webp',
-      'image/heic',
-      'image/heif',
-      'image/gif',
-      'image/bmp',
+      'application/pdf', 'image/jpeg', 'image/png', 'image/webp',
+      'image/heic', 'image/heif', 'image/gif', 'image/bmp',
     ];
     if (!supportedMimeTypes.includes(mimeType)) {
-      sendJson(response, 400, {
-        message: 'Choose a PDF or a supported image (JPEG, PNG, WebP, HEIC, HEIF, GIF, or BMP).',
-      });
+      response.status(400).json({ message: 'Choose a PDF or a supported image.' });
       return;
     }
-    if (typeof base64 !== 'string' || !base64.trim()) {
-      sendJson(response, 400, { message: 'No bill image data was provided.' });
+    if (typeof base64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length % 4 === 1) {
+      response.status(400).json({ message: 'The bill image data is invalid.' });
       return;
     }
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length % 4 === 1) {
-      sendJson(response, 400, { message: 'The bill image data is invalid.' });
-      return;
-    }
-
     const imageBytes = Buffer.from(base64, 'base64');
     if (!imageBytes.length || imageBytes.length > 10 * 1024 * 1024) {
-      sendJson(response, 400, { message: 'The bill image must be smaller than 10 MB.' });
+      response.status(400).json({ message: 'The bill image must be smaller than 10 MB.' });
       return;
     }
-
     const details = await extractBill(base64, mimeType);
     if (!Object.values(details).some(Boolean)) {
-      sendJson(response, 422, { message: 'Gemini found no bill details to add.' });
+      response.status(422).json({ message: 'Gemini found no bill details to add.' });
       return;
     }
-    sendJson(response, 200, details);
+    response.json(details);
   } catch (error) {
     const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 502;
-    sendJson(response, statusCode, {
+    response.status(statusCode).json({
       message: error instanceof Error ? error.message : 'Gemini bill extraction failed.',
     });
   }
 });
 
+app.use((error, _request, response, _next) => {
+  if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+    response.status(413).json({ success: false, message: 'Receipt must be 10 MB or smaller.' });
+    return;
+  }
+  response.status(400).json({
+    success: false,
+    message: error instanceof Error ? error.message : 'Request failed.',
+  });
+});
+
 const host = process.env.BILL_AI_API_HOST || '127.0.0.1';
 const port = Number(process.env.BILL_AI_API_PORT || 3001);
-server.listen(port, host, () => {
+app.listen(port, host, () => {
   console.log(`Gemini bill extraction API listening on http://${host}:${port}`);
 });

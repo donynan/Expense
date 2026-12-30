@@ -58,9 +58,6 @@ export function ExpenseCard({ expense, onPress }: ExpenseCardProps) {
           <Text style={styles.fieldLabel}>Approval Status</Text>
           <StatusBadge status={expense.status} />
         </View>
-        {expense.recordStatus && (
-          <Text style={styles.recordStatus}>Status: {expense.recordStatus}</Text>
-        )}
       </View>
 
       <View style={styles.detailsRow}>
@@ -83,6 +80,15 @@ export function ExpenseCard({ expense, onPress }: ExpenseCardProps) {
           {expense.userId ? (
             <Text style={styles.metadata} numberOfLines={1}>
               User ID: {expense.userId}
+            </Text>
+          ) : null}
+          {expense.recordStatus ? (
+            <Text style={styles.metadata}>
+              Status: {expense.recordStatus.toUpperCase() === 'Y'
+                ? 'Active'
+                : expense.recordStatus.toUpperCase() === 'N'
+                  ? 'Inactive'
+                  : expense.recordStatus}
             </Text>
           ) : null}
         </View>
@@ -156,14 +162,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginRight: 6,
     flexShrink: 1,
-  },
-  recordStatus: {
-    color: '#fff',
-    fontSize: 12,
-    marginLeft: 0,
-    marginRight: 16,
-    flexShrink: 1,
-    textAlign: 'right',
   },
   dateText: {
     color: '#fff',
