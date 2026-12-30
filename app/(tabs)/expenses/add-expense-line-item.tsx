@@ -36,6 +36,7 @@ import {
 
 import { extractBillWithGemini } from '@/utils/ocr/geminiBillExtraction';
 import { uploadReceiptToServer } from '@/utils/expense/uploadReceiptToServer';
+import { showValidationMessage } from '@/utils/expense/showValidationMessage';
 
 function getNextLinePatternId(lineItems: LineItem[]): number {
   return (
@@ -449,32 +450,33 @@ export default function AddLineItemScreen() {
     }
 
     if (!name.trim()) {
-      Alert.alert('Validation Error', 'Please enter an expense name.');
+      showValidationMessage('Expense name is required.');
+      return;
+    }
+    if (name.trim().length > 100) {
+      showValidationMessage('Expense name must be 100 characters or fewer.');
       return;
     }
 
-    if (!description.trim()) {
-      Alert.alert('Validation Error', 'Please enter a description.');
+    if (description.trim().length > 500) {
+      showValidationMessage('Description must be 500 characters or fewer.');
       return;
     }
 
     if (!selectedCategory) {
-      Alert.alert('Validation Error', 'Please select a category.');
+      showValidationMessage('Please select a category.');
       return;
     }
 
     const amount = Number(cost.trim());
     if (!cost.trim() || !Number.isFinite(amount) || amount <= 0) {
-      Alert.alert('Validation Error', 'Please enter a valid cost.');
+      showValidationMessage('Cost must be a valid amount greater than zero.');
       return;
     }
 
     const dateMatch = date.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!dateMatch) {
-      Alert.alert(
-        'Validation Error',
-        'Please select a valid date in YYYY-MM-DD format.'
-      );
+      showValidationMessage('Please select a valid date in YYYY-MM-DD format.');
       return;
     }
 
@@ -485,7 +487,7 @@ export default function AddLineItemScreen() {
       parsedDate.getMonth() !== Number(month) - 1 ||
       parsedDate.getDate() !== Number(day)
     ) {
-      Alert.alert('Validation Error', 'Please enter a valid date.');
+      showValidationMessage('Please enter a valid date.');
       return;
     }
 
@@ -495,7 +497,7 @@ export default function AddLineItemScreen() {
       .replace(/[^a-z0-9_-]/gi, '_');
 
     if (imageUri && !safeImageName) {
-      Alert.alert('Validation Error', 'Please enter an image name.');
+      showValidationMessage('Please enter an image name.');
       return;
     }
 
@@ -704,6 +706,7 @@ export default function AddLineItemScreen() {
               style={styles.input}
               value={name}
               onChangeText={setName}
+              maxLength={100}
               placeholder="Enter expense name"
               placeholderTextColor="#999"
             />
@@ -715,6 +718,7 @@ export default function AddLineItemScreen() {
               style={styles.input}
               value={description}
               onChangeText={setDescription}
+              maxLength={500}
               placeholder="Enter description"
               placeholderTextColor="#999"
             />
@@ -765,6 +769,7 @@ export default function AddLineItemScreen() {
               style={styles.input}
               value={cost}
               onChangeText={setCost}
+              maxLength={15}
               placeholder="Enter cost"
               placeholderTextColor="#999"
               keyboardType="decimal-pad"

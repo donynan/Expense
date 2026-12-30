@@ -12,6 +12,7 @@ import { ExpenseCategory, LineItem } from '@/types';
 import { DatePickerField } from '@/components/common/DatePickerField';
 import { useToast } from '@/components/common/ToastProvider';
 import { uploadReceiptToServer } from '@/utils/expense/uploadReceiptToServer';
+import { showValidationMessage } from '@/utils/expense/showValidationMessage';
 import { SwipeDismissSheet } from '@/components/common/SwipeDismissSheet';
 import {
   sortLineItemsBy,
@@ -150,12 +151,20 @@ export default function ExpenseDetailScreen() {
   const saveChanges = async () => {
     if (!expense) return;
     if (!title.trim()) {
-      Alert.alert('Error', 'Expense title is required');
+      showValidationMessage('Expense title is required.');
+      return;
+    }
+    if (title.trim().length > 100) {
+      showValidationMessage('Expense title must be 100 characters or fewer.');
+      return;
+    }
+    if (description.trim().length > 500) {
+      showValidationMessage('Description must be 500 characters or fewer.');
       return;
     }
     const parsedCost = Number(cost);
     if (!cost.trim() || !Number.isFinite(parsedCost) || parsedCost < 0) {
-      Alert.alert('Error', 'Please enter a valid total price');
+      showValidationMessage('Total price must be a valid amount of zero or more.');
       return;
     }
 
@@ -219,19 +228,39 @@ export default function ExpenseDetailScreen() {
   const saveLineItemChanges = async () => {
     if (!expense || !editingLineItem) return;
     if (!lineName.trim()) {
-      Alert.alert('Error', 'Expense name is required');
+      showValidationMessage('Expense name is required.');
       return;
     }
-    if (!lineDescription.trim()) {
-      Alert.alert('Error', 'Description is required');
+    if (lineName.trim().length > 100) {
+      showValidationMessage('Expense name must be 100 characters or fewer.');
       return;
     }
-    if (editingLineItem.expenseId && !lineCategoryId.trim()) {
-      Alert.alert('Error', 'Category ID is required');
+    if (lineDescription.trim().length > 500) {
+      showValidationMessage('Description must be 500 characters or fewer.');
       return;
     }
-    if (!lineCost.trim() || isNaN(Number(lineCost)) || Number(lineCost) <= 0) {
-      Alert.alert('Error', 'Please enter a valid cost');
+    if (!lineCategory.trim() || !lineCategoryId.trim()) {
+      showValidationMessage('Please select a category.');
+      return;
+    }
+    const parsedLineCost = Number(lineCost.trim());
+    if (!lineCost.trim() || !Number.isFinite(parsedLineCost) || parsedLineCost <= 0) {
+      showValidationMessage('Cost must be a valid amount greater than zero.');
+      return;
+    }
+    const lineDateMatch = lineDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!lineDateMatch) {
+      showValidationMessage('Please select a valid date.');
+      return;
+    }
+    const [, lineYear, lineMonth, lineDay] = lineDateMatch;
+    const parsedLineDate = new Date(Number(lineYear), Number(lineMonth) - 1, Number(lineDay));
+    if (
+      parsedLineDate.getFullYear() !== Number(lineYear) ||
+      parsedLineDate.getMonth() !== Number(lineMonth) - 1 ||
+      parsedLineDate.getDate() !== Number(lineDay)
+    ) {
+      showValidationMessage('Please select a valid date.');
       return;
     }
     const newPosition = Number(linePatternId);
@@ -241,7 +270,7 @@ export default function ExpenseDetailScreen() {
       newPosition < 1 ||
       newPosition > expense.lineItems.length
     ) {
-      Alert.alert('Error', `Line position must be between 1 and ${expense.lineItems.length}`);
+      showValidationMessage(`Line position must be between 1 and ${expense.lineItems.length}.`);
       return;
     }
     setIsSavingLineItem(true);
@@ -268,7 +297,7 @@ export default function ExpenseDetailScreen() {
         description: lineDescription.trim(),
         category: lineCategory.trim(),
         categoryId: lineCategoryId.trim(),
-        cost: Number(lineCost),
+        cost: parsedLineCost,
         linePatternId: newPosition,
         date: `${lineDate.slice(0, 10)}T00:00:00`,
         imageUri,
@@ -606,7 +635,7 @@ export default function ExpenseDetailScreen() {
               <Text style={styles.modalTitle}>Edit Expense</Text>
 
               <Text style={styles.inputLabel}>Title</Text>
-              <TextInput style={styles.input} value={title} onChangeText={setTitle} />
+              <TextInput style={styles.input} value={title} onChangeText={setTitle} maxLength={100} />
 
               <Text style={styles.inputLabel}>Description</Text>
               <TextInput
@@ -615,6 +644,7 @@ export default function ExpenseDetailScreen() {
                 onChangeText={setDescription}
                 multiline
                 numberOfLines={3}
+                maxLength={500}
               />
 
               <Text style={styles.inputLabel}>Status</Text>
@@ -653,6 +683,7 @@ export default function ExpenseDetailScreen() {
                 value={cost}
                 onChangeText={setCost}
                 keyboardType="decimal-pad"
+                maxLength={15}
               />
 
               <View style={styles.modalActions}>
@@ -695,10 +726,10 @@ export default function ExpenseDetailScreen() {
               <Text style={styles.modalTitle}>Edit Line Item</Text>
 
               <Text style={styles.inputLabel}>Expense Name</Text>
-              <TextInput style={styles.input} value={lineName} onChangeText={setLineName} />
+              <TextInput style={styles.input} value={lineName} onChangeText={setLineName} maxLength={100} />
 
               <Text style={styles.inputLabel}>Description</Text>
-              <TextInput style={styles.input} value={lineDescription} onChangeText={setLineDescription} />
+              <TextInput style={styles.input} value={lineDescription} onChangeText={setLineDescription} maxLength={500} />
 
               <Text style={styles.inputLabel}>Category</Text>
               <TouchableOpacity
@@ -753,7 +784,7 @@ export default function ExpenseDetailScreen() {
               )}
 
               <Text style={styles.inputLabel}>Cost</Text>
-              <TextInput style={styles.input} value={lineCost} onChangeText={setLineCost} keyboardType="numeric" />
+              <TextInput style={styles.input} value={lineCost} onChangeText={setLineCost} keyboardType="decimal-pad" maxLength={15} />
 
               <Text style={styles.inputLabel}>Line Pattern ID / Position</Text>
               <TextInput

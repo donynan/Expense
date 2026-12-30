@@ -5,6 +5,7 @@ import { useExpenses } from '@/hooks/expenses/useExpenses';
 import { NavigationHeader } from '@/components/common/NavigationHeader';
 import { useToast } from '@/components/common/ToastProvider';
 import { ExpenseStatus } from '@/types';
+import { showValidationMessage } from '@/utils/expense/showValidationMessage';
 
 export default function AddExpenseScreen() {
   const { createExpense, currentUserId, isLoading } = useExpenses();
@@ -34,13 +35,21 @@ export default function AddExpenseScreen() {
 
   const handleSave = async () => {
     if (!title.trim()) {
-      Alert.alert('Error', 'Please enter a title');
+      showValidationMessage('Expense title is required.');
+      return;
+    }
+    if (title.trim().length > 100) {
+      showValidationMessage('Expense title must be 100 characters or fewer.');
+      return;
+    }
+    if (description.trim().length > 500) {
+      showValidationMessage('Description must be 500 characters or fewer.');
       return;
     }
 
     const parsedTotalPrice = Number(totalPrice);
     if (!totalPrice.trim() || !Number.isFinite(parsedTotalPrice) || parsedTotalPrice < 0) {
-      Alert.alert('Error', 'Please enter a valid total price');
+      showValidationMessage('Total price must be a valid amount of zero or more.');
       return;
     }
     if (!currentUserId) {
@@ -133,6 +142,7 @@ export default function AddExpenseScreen() {
               placeholder="0.00"
               placeholderTextColor="#98a2b3"
               keyboardType="decimal-pad"
+              maxLength={15}
             />
           </View>
 
