@@ -374,23 +374,6 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
 
     const loadedLineItems = (result.Data.ExpenseLines || []).map(mapExpenseLine);
     const lineItems = normalizeLinePatternIds(loadedLineItems);
-
-    // The expense API can return duplicate LinePatternId values (often all 1).
-    // Normalizing only in React makes the UI look ordered but leaves the saved
-    // records unchanged. Persist the repaired positions so later reads and
-    // newly added line items use the same sequence.
-    const normalizedById = new Map(lineItems.map(item => [item.id, item]));
-    for (const original of loadedLineItems) {
-      const normalized = normalizedById.get(original.id);
-      if (normalized && original.linePatternId !== normalized.linePatternId) {
-        await saveExpenseLine(
-          expenseId,
-          { action: 'UPDATE', lineItem: normalized },
-          auth.token
-        );
-      }
-    }
-
     const expenseDetails = mapExpense({
       ...result.Data,
       ExpenseLines: null,

@@ -51,6 +51,11 @@ function isHostedHttpUrl(value?: string): boolean {
   return Boolean(value && /^https?:\/\//i.test(value.trim()));
 }
 
+function getTodayDate(): string {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+}
+
 export default function AddLineItemScreen() {
   const { expenseId } =
     useLocalSearchParams<{ expenseId: string }>();
@@ -80,14 +85,7 @@ export default function AddLineItemScreen() {
   const [isLoadingCategories, setIsLoadingCategories] = useState(true);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [cost, setCost] = useState('');
-  const [date, setDate] = useState(() => {
-    const today = new Date();
-    return `${today.getFullYear()}-${String(
-      today.getMonth() + 1
-    ).padStart(2, '0')}-${String(
-      today.getDate()
-    ).padStart(2, '0')}`;
-  });
+  const [date, setDate] = useState(getTodayDate);
 
   // Image states
   const [imageName, setImageName] = useState('');
@@ -114,7 +112,7 @@ export default function AddLineItemScreen() {
     setDescription('');
     setSelectedCategory(null);
     setCost('');
-    setDate('');
+    setDate(getTodayDate());
   };
 
   const refreshCategories = useCallback(async () => {
@@ -292,7 +290,7 @@ export default function AddLineItemScreen() {
       setName(receipt.expenseName || receipt.companyName || '');
       setDescription(formattedDescription);
       setCost(receipt.total || '');
-      setDate(receipt.date || '');
+      setDate(receipt.date || getTodayDate());
 
       const category =
         (receipt.expenseCategoryId
@@ -381,7 +379,7 @@ export default function AddLineItemScreen() {
       setName(bill.vendorName || billExtended.expenseName || '');
       setDescription(billDescription || '');
       setCost(bill.total || '');
-      setDate(bill.date || '');
+      setDate(bill.date || getTodayDate());
 
       const category =
         (billExtended.expenseCategoryId

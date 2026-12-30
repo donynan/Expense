@@ -221,7 +221,7 @@ export function LineItemCard({
           disabled={isReordering}
           style={[styles.deleteLineButton, isReordering && styles.disabledButton]}
         >
-          <Ionicons name="trash-outline" size={18} color="#b42318" />
+          <Ionicons name="trash-outline" size={16} color="#b42318" />
           <Text style={styles.deleteLineButtonText}>Delete Line Item</Text>
         </TouchableOpacity>
       )}
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 5,
     backgroundColor: '#f3f8fc',
   },
   headerInfo: {
@@ -298,13 +298,15 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   name: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: '#17324d',
-    marginBottom: 4,
+    lineHeight: 20,
+    marginBottom: 1,
   },
   cost: {
-    fontSize: 16,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: '700',
     color: '#0078d4',
   },
@@ -320,9 +322,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: 14,
-    marginBottom: 14,
-    paddingVertical: 11,
+    marginHorizontal: 12,
+    marginBottom: 10,
+    paddingVertical: 7,
     borderWidth: 1,
     borderColor: '#fecdca',
     borderRadius: 8,
@@ -330,9 +332,9 @@ const styles = StyleSheet.create({
   },
   deleteLineButtonText: {
     color: '#b42318',
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '700',
-    marginLeft: 8,
+    marginLeft: 6,
   },
   detailsContent: {
     flexDirection: 'row',

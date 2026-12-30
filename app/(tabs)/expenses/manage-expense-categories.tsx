@@ -237,7 +237,7 @@ export default function ManageCategoriesScreen() {
                 onPress={() => void saveCategoryChanges()}
                 disabled={isSaving}
               >
-                <Text style={styles.saveText}>{isSaving ? 'Saving...' : 'Save'}</Text>
+                <Text style={styles.saveText}>{isSaving ? 'Updating...' : 'Update'}</Text>
               </TouchableOpacity>
             </View>
           </View>

@@ -103,6 +103,11 @@ export default function ExpenseDetailScreen() {
 
   useEffect(() => {
     if (!id) return;
+    if (expense?.lineItemsLoaded) {
+      setIsLoadingLines(false);
+      setLineItemsError(null);
+      return;
+    }
 
     let isCurrent = true;
     setIsLoadingLines(true);
@@ -120,7 +125,7 @@ export default function ExpenseDetailScreen() {
     return () => {
       isCurrent = false;
     };
-  }, [id, loadExpenseDetails]);
+  }, [id, loadExpenseDetails, expense?.lineItemsLoaded]);
 
   useEffect(() => {
     if (expense) {
@@ -432,7 +437,7 @@ export default function ExpenseDetailScreen() {
               style={styles.editButton}
               disabled={isSavingExpense}
             >
-              <Ionicons name="pencil" size={18} color="#fff" />
+              <Ionicons name="pencil" size={18} color="#003b71" />
             </TouchableOpacity>
           </View>
         </View>
@@ -478,7 +483,7 @@ export default function ExpenseDetailScreen() {
         disabled={isLoadingLines || Boolean(lineItemsError)}
         onPress={() => router.push(`/expenses/add-expense-line-item?expenseId=${expense.id}`)}
       >
-        <Ionicons name="add" size={20} color="#0078d4" />
+        <Ionicons name="add" size={20} color="#fff" />
         <Text style={styles.addLineButtonText}>Add new line item</Text>
       </TouchableOpacity>
 
@@ -663,7 +668,7 @@ export default function ExpenseDetailScreen() {
                   onPress={() => void saveChanges()}
                   disabled={isSavingExpense}
                 >
-                  <Text style={styles.saveButtonText}>{isSavingExpense ? 'Saving...' : 'Save'}</Text>
+                  <Text style={styles.saveButtonText}>{isSavingExpense ? 'Updating...' : 'Update'}</Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>
@@ -802,7 +807,7 @@ export default function ExpenseDetailScreen() {
                   onPress={() => void saveLineItemChanges()}
                   disabled={isSavingLineItem}
                 >
-                  <Text style={styles.saveButtonText}>{isSavingLineItem ? 'Saving...' : 'Save'}</Text>
+                  <Text style={styles.saveButtonText}>{isSavingLineItem ? 'Updating...' : 'Update'}</Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>
@@ -811,6 +816,12 @@ export default function ExpenseDetailScreen() {
       </Modal>
 
       <View style={styles.lineItemsSection}>
+        <View style={styles.lineItemsHeading}>
+          <Text style={styles.lineItemsTitle}>Expense line items</Text>
+          {!isLoadingLines && !lineItemsError ? (
+            <Text style={styles.lineItemsCount}>{expense.lineItems.length}</Text>
+          ) : null}
+        </View>
         {isLoadingLines ? (
           <ActivityIndicator color="#0078d4" />
         ) : lineItemsError ? (
@@ -911,19 +922,26 @@ export default function ExpenseDetailScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f4f6f8',
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f4f6f8',
   },
   headerSection: {
     backgroundColor: '#003b71',
     marginHorizontal: 16,
-    marginTop: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 12,
+    marginTop: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e4e9ef',
+    shadowColor: '#17324d',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
+    elevation: 2,
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -939,8 +957,8 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   headerTitle: {
-    fontSize: 18,
-    lineHeight: 23,
+    fontSize: 20,
+    lineHeight: 26,
     fontWeight: '700',
     color: '#fff',
   },
@@ -963,6 +981,7 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 13,
     lineHeight: 18,
+    flexShrink: 1,
   },
   metadataRow: {
     flexDirection: 'row',
@@ -972,12 +991,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   editButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: '#eaf3fb',
   },
   deleteButton: {
     width: 40,
@@ -998,8 +1017,8 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   cost: {
-    fontSize: 21,
-    lineHeight: 25,
+    fontSize: 23,
+    lineHeight: 28,
     fontWeight: '700',
     color: '#fff',
   },
@@ -1258,24 +1277,50 @@ const styles = StyleSheet.create({
   addLineButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eaf4fc',
+    justifyContent: 'center',
+    backgroundColor: '#0879d1',
     marginHorizontal: 16,
-    padding: 12,
-    marginTop: 16,
-    borderRadius: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginTop: 14,
+    borderRadius: 11,
   },
   disabledAddLineButton: {
     opacity: 0.5,
   },
   addLineButtonText: {
-    color: '#0078d4',
-    fontWeight: 'bold',
+    color: '#fff',
+    fontWeight: '700',
     marginLeft: 8,
+    fontSize: 14,
   },
   lineItemsSection: {
     marginHorizontal: 16,
-    marginTop: 16,
+    marginTop: 14,
     marginBottom: 24,
+  },
+  lineItemsHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  lineItemsTitle: {
+    flex: 1,
+    color: '#17324d',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  lineItemsCount: {
+    minWidth: 26,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: 'hidden',
+    borderRadius: 12,
+    backgroundColor: '#e7f1fb',
+    color: '#1769aa',
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   lineItemsList: {
     paddingBottom: 8,
@@ -1328,8 +1373,10 @@ const styles = StyleSheet.create({
   emptyLineItems: {
     backgroundColor: '#fff',
     padding: 20,
-    borderRadius: 8,
+    borderRadius: 12,
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e4e9ef',
     elevation: 1,
   },
   emptyText: {

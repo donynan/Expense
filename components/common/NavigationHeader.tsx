@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { ReactNode } from 'react';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ interface NavigationHeaderProps {
   onClose?: () => void;
   light?: boolean;
   showBack?: boolean;
+  rightAction?: ReactNode;
 }
 
 export function NavigationHeader({
@@ -18,6 +19,7 @@ export function NavigationHeader({
   onClose,
   light = false,
   showBack = true,
+  rightAction,
 }: NavigationHeaderProps) {
   const handleBack = onBack ?? (() => {
     if (router.canGoBack()) {
@@ -48,11 +50,22 @@ export function NavigationHeader({
             />
           </TouchableOpacity>
         )}
-        <View pointerEvents="none" style={styles.titleContainer}>
-          <Text style={[styles.title, light && styles.lightTitle]} numberOfLines={1}>
+        <View
+          pointerEvents="none"
+          style={[styles.titleContainer, Boolean(rightAction) && styles.titleContainerWithAction]}
+        >
+          <Text
+            style={[
+              styles.title,
+              Boolean(rightAction) && styles.titleWithAction,
+              light && styles.lightTitle,
+            ]}
+            numberOfLines={1}
+          >
             {title}
           </Text>
         </View>
+        {rightAction ? <View style={styles.rightAction}>{rightAction}</View> : null}
         {onClose && (
           <TouchableOpacity
             accessibilityRole="button"
@@ -124,6 +137,26 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     justifyContent: 'center',
+  },
+  titleContainerWithAction: {
+    left: 8,
+    right: 128,
+  },
+  titleWithAction: {
+    textAlign: 'left',
+    fontSize: 21,
+    fontWeight: '800',
+    fontFamily: Platform.select({
+      ios: 'AvenirNext-DemiBold',
+      android: 'sans-serif-medium',
+      default: 'Arial',
+    }),
+    letterSpacing: 0.15,
+    color: '#17324d',
+  },
+  rightAction: {
+    marginLeft: 'auto',
+    zIndex: 1,
   },
   title: {
     textAlign: 'center',

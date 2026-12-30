@@ -80,21 +80,21 @@ export default function ExpensesScreen() {
 
   return (
     <View style={styles.container}>
-      <NavigationHeader title="My Expenses" showBack={false} />
-
-      {/* Header */}
-      <View style={styles.headerContainer}>
-        <Text style={styles.headerText}>My Expense</Text>
-        <TouchableOpacity
-          style={styles.logoutButton}
-          onPress={() => void handleLogout()}
-          accessibilityRole="button"
-          accessibilityLabel="Sign out"
-        >
-          <LogOut size={17} color="#0078d4" />
-          <Text style={styles.logoutText}>Sign out</Text>
-        </TouchableOpacity>
-      </View>
+      <NavigationHeader
+        title="My Expenses"
+        showBack={false}
+        rightAction={(
+          <TouchableOpacity
+            style={styles.logoutButton}
+            onPress={() => void handleLogout()}
+            accessibilityRole="button"
+            accessibilityLabel="Sign out"
+          >
+            <LogOut size={17} color="#0078d4" />
+            <Text style={styles.logoutText}>Sign out</Text>
+          </TouchableOpacity>
+        )}
+      />
 
       {/* Summary Boxes */}
       <View style={styles.summaryContainer}>
@@ -121,7 +121,6 @@ export default function ExpensesScreen() {
           accessibilityRole="button"
           accessibilityLabel={newestFirst ? 'Sort oldest first' : 'Sort newest first'}
         >
-          <Text style={styles.dateText}>DATE</Text>
           <Ionicons
             name={newestFirst ? 'arrow-down' : 'arrow-up'}
             size={14}
@@ -148,6 +147,7 @@ export default function ExpensesScreen() {
       {/* Expense List */}
       <FlatList
         data={filteredExpenses}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={isLoading} onRefresh={() => void refreshExpenses()} />
         }
@@ -194,32 +194,21 @@ export default function ExpensesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F7F7F7',
-    padding: 12,
-  },
-  headerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 30,
-    marginBottom: 10,
-  },
-  headerText: {
-    flex: 1,
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#000',
+    backgroundColor: '#f4f6f8',
+    paddingHorizontal: 16,
+    paddingTop: 8,
   },
   logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: '#fff',
+    borderRadius: 12,
+    backgroundColor: '#f5f9fd',
   },
   logoutText: {
     color: '#0078d4',
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
     marginLeft: 6,
   },
@@ -229,58 +218,76 @@ const styles = StyleSheet.create({
   summaryContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginVertical: 10,
+    marginTop: 14,
+    marginBottom: 8,
   },
   summaryBox: {
-    padding: 10,
-    borderRadius: 8,
+    minHeight: 86,
+    paddingHorizontal: 10,
+    paddingVertical: 13,
+    borderRadius: 12,
     alignItems: 'center',
     flex: 1,
-    marginHorizontal: 4,
+    marginHorizontal: 3,
+    justifyContent: 'center',
+    backgroundColor: '#0879d1',
+    shadowColor: '#003b71',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    elevation: 2,
   },
   openSummaryBox: {
-    backgroundColor: '#e6f0fa',
+    backgroundColor: '#e7f1fb',
   },
   pendingSummaryBox: {
-    backgroundColor: '#fff4e5',
+    backgroundColor: '#fff3df',
   },
   approvedSummaryBox: {
-    backgroundColor: '#e6f9ee',
+    backgroundColor: '#e6f5ec',
   },
   openSummaryText: {
-    color: '#0078d4',
+    color: '#17212b',
   },
   pendingSummaryText: {
-    color: '#a86400',
+    color: '#17212b',
   },
   approvedSummaryText: {
-    color: '#218346',
+    color: '#17212b',
   },
   summaryTitle: {
-    color: '#888',
-    fontSize: 13,
-    marginBottom: 4,
+    color: '#17212b',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 6,
+    textAlign: 'center',
   },
   summaryAmount: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#333',
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#17212b',
+    textAlign: 'center',
   },
   subHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 16,
-    marginBottom: 8,
+    marginTop: 14,
+    marginBottom: 9,
   },
   subHeaderText: {
-    fontSize: 14,
-    color: '#333',
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#243b53',
   },
   dateButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#e8f2fb',
   },
   dateText: {
     color: '#0078d4',
@@ -288,16 +295,19 @@ const styles = StyleSheet.create({
   },
   searchContainer: {
     position: 'relative',
-    marginBottom: 16,
+    marginTop: 4,
+    marginBottom: 12,
   },
   searchInput: {
     backgroundColor: '#fff',
-    borderColor: '#ccc',
+    borderColor: '#d7dfe7',
     borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    paddingRight: 30,
-    fontSize: 15,
+    borderRadius: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    paddingRight: 38,
+    fontSize: 14,
+    color: '#243b53',
   },
   searchIcon: {
     position: 'absolute',
@@ -310,11 +320,11 @@ const styles = StyleSheet.create({
     paddingBottom: 60,
   },
   emptyContainer: {
-    padding: 20,
+    padding: 24,
     alignItems: 'center',
     backgroundColor: '#fff',
-    borderRadius: 8,
-    marginTop: 20,
+    borderRadius: 12,
+    marginTop: 14,
   },
   emptyText: {
     color: '#666',
