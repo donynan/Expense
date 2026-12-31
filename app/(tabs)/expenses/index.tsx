@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { LogOut } from 'lucide-react-native';
 import { useExpenses } from '@/hooks/expenses/useExpenses';
 import { ExpenseCard } from '@/components/expenses/ExpenseCard';
@@ -14,9 +14,29 @@ import { deleteAuthItemAsync } from '@/utils/auth/authStorage';
 
 export default function ExpensesScreen() {
   const { expenses, isLoading, error, refreshExpenses } = useExpenses();
+  const { addLineItemTitle, addLineItemDescription } = useLocalSearchParams<{
+    addLineItemTitle?: string;
+    addLineItemDescription?: string;
+  }>();
   const [filter, setFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [newestFirst, setNewestFirst] = useState(true);
+
+  useEffect(() => {
+    if (isLoading || !addLineItemTitle) return;
+
+    const title = Array.isArray(addLineItemTitle) ? addLineItemTitle[0] : addLineItemTitle;
+    const description = Array.isArray(addLineItemDescription)
+      ? addLineItemDescription[0]
+      : addLineItemDescription || '';
+    const createdExpense = expenses.find(
+      expense => expense.title === title && expense.description === description
+    );
+
+    if (createdExpense) {
+      router.replace(`/expenses/add-expense-line-item?expenseId=${encodeURIComponent(createdExpense.id)}`);
+    }
+  }, [addLineItemDescription, addLineItemTitle, expenses, isLoading]);
 
   const handleLogout = async () => {
     try {

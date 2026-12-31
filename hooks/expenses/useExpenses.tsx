@@ -89,14 +89,14 @@ interface ExpenseContextValue {
   currentUserId: string | null;
   isLoading: boolean;
   error: string | null;
-  refreshExpenses: () => Promise<void>;
+  refreshExpenses: () => Promise<Expense[]>;
   loadExpenseCategories: () => Promise<ExpenseCategory[]>;
   manageExpenseCategory: (input: ManageExpenseCategoryInput) => Promise<void>;
   loadExpenseDetails: (expenseId: string) => Promise<LineItem[]>;
   getStatusTotals: () => Record<ExpenseStatus, number>;
   getExpenseById: (id: string) => Expense | undefined;
   addExpense: (expense: Expense) => void;
-  createExpense: (input: CreateExpenseInput) => Promise<void>;
+  createExpense: (input: CreateExpenseInput) => Promise<Expense | undefined>;
   updateExpense: (updatedExpense: Expense) => Promise<void>;
   deleteExpense: (expenseId: string) => Promise<void>;
   addLineItem: (expenseId: string, lineItem: NewExpenseLine) => Promise<LineItem>;
@@ -244,7 +244,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshExpenses = useCallback(async () => {
+  const refreshExpenses = useCallback(async (): Promise<Expense[]> => {
     setIsLoading(true);
     setError(null);
 
@@ -318,8 +318,10 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
             : loadedExpense;
         })
       );
+      return loadedExpenses;
     } catch (loadError) {
       setError(getErrorMessage(loadError));
+      return [];
     } finally {
       setIsLoading(false);
     }
@@ -493,7 +495,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
       body: JSON.stringify(body),
     });
 
-    let result: { Success?: boolean; Message?: string } | null = null;
+    let result: { Success?: boolean; Message?: string; ExpenseId?: string; Data?: { ExpenseId?: string } } | null = null;
     if (response.status !== 204) {
       try {
         result = await response.json();
@@ -575,7 +577,15 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
       throw new Error(result?.Message || 'Unable to create the expense.');
     }
 
-    await refreshExpenses();
+    const loadedExpenses = await refreshExpenses();
+    const createdExpenseId = result?.ExpenseId || result?.Data?.ExpenseId;
+    return createdExpenseId
+      ? loadedExpenses.find(expense => expense.id === createdExpenseId)
+      : [...loadedExpenses].reverse().find(expense =>
+          expense.title === input.title &&
+          expense.description === input.description &&
+          expense.cost === input.totalPrice
+        );
   };
 
   const updateExpense = async (updatedExpense: Expense) => {

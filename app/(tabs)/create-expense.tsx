@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { BackHandler, View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { BackHandler, View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Alert, ActivityIndicator, Modal } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useExpenses } from '@/hooks/expenses/useExpenses';
 import { NavigationHeader } from '@/components/common/NavigationHeader';
@@ -17,6 +17,8 @@ export default function AddExpenseScreen() {
   const [recordStatus, setRecordStatus] = useState<'Y' | 'N'>('Y');
   const [approvalStatus, setApprovalStatus] = useState<ExpenseStatus>('OPEN');
   const [isSaving, setIsSaving] = useState(false);
+  const [showLineItemPrompt, setShowLineItemPrompt] = useState(false);
+  const [savedExpenseId, setSavedExpenseId] = useState<string | null>(null);
 
   const handleCancel = useCallback(() => {
     router.replace('/expenses');
@@ -59,15 +61,15 @@ export default function AddExpenseScreen() {
 
     setIsSaving(true);
     try {
-      await createExpense({
+      const createdExpense = await createExpense({
         title: title.trim(),
         description: description.trim(),
         recordStatus,
         approvalStatus,
         totalPrice: parsedTotalPrice,
       });
-      showToast('Expense added successfully.');
-      router.replace('/expenses');
+      setSavedExpenseId(createdExpense?.id || null);
+      setShowLineItemPrompt(true);
     } catch (error) {
       Alert.alert(
         'Unable to create expense',
@@ -208,6 +210,50 @@ export default function AddExpenseScreen() {
           )}
         </TouchableOpacity>
       </View>
+      <Modal
+        visible={showLineItemPrompt}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setShowLineItemPrompt(false);
+          router.replace('/expenses');
+        }}
+      >
+        <View style={styles.promptOverlay}>
+          <View style={styles.promptCard}>
+            <Text style={styles.promptTitle}>Expense saved</Text>
+            <Text style={styles.promptMessage}>Do you want to add a line item now?</Text>
+            <View style={styles.promptActions}>
+              <TouchableOpacity
+                style={[styles.promptButton, styles.promptCancelButton]}
+                onPress={() => {
+                  setShowLineItemPrompt(false);
+                  showToast('Expense added successfully.');
+                  router.replace('/expenses');
+                }}
+              >
+                <Text style={styles.promptCancelText}>No</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.promptButton, styles.promptConfirmButton]}
+                onPress={() => {
+                  setShowLineItemPrompt(false);
+                  if (savedExpenseId) {
+                    router.replace(`/expenses/add-expense-line-item?expenseId=${encodeURIComponent(savedExpenseId)}`);
+                    return;
+                  }
+                  router.replace({
+                    pathname: '/expenses',
+                    params: { addLineItemTitle: title.trim(), addLineItemDescription: description.trim() },
+                  });
+                }}
+              >
+                <Text style={styles.promptConfirmText}>Yes, add line item</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -359,5 +405,53 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '700',
     fontSize: 15,
+  },
+  promptOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(16, 24, 40, 0.48)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  promptCard: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 22,
+    elevation: 8,
+  },
+  promptTitle: {
+    color: '#17324d',
+    fontSize: 19,
+    fontWeight: '700',
+  },
+  promptMessage: {
+    color: '#475467',
+    fontSize: 15,
+    marginTop: 10,
+    marginBottom: 22,
+  },
+  promptActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
+  promptButton: {
+    borderRadius: 9,
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    alignItems: 'center',
+  },
+  promptCancelButton: {
+    backgroundColor: '#e9eef4',
+  },
+  promptConfirmButton: {
+    backgroundColor: '#0078d4',
+  },
+  promptCancelText: {
+    color: '#475467',
+    fontWeight: '700',
+  },
+  promptConfirmText: {
+    color: '#fff',
+    fontWeight: '700',
   },
 });

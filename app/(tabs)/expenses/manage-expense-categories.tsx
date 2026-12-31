@@ -115,6 +115,7 @@ export default function ManageCategoriesScreen() {
               try {
                 await manageExpenseCategory({ action: 'DELETE', id: category.id });
                 await refreshCategories();
+                showToast('Category deleted successfully.');
               } catch (deleteError) {
                 Alert.alert(
                   'Unable to delete category',

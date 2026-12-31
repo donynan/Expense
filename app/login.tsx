@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { setAuthItemAsync } from '@/utils/auth/authStorage';
+import { showValidationMessage } from '@/utils/expense/showValidationMessage';
 import {
   ArrowLeft,
   ArrowRight,
@@ -45,12 +46,12 @@ export default function LoginScreen() {
     setLoginError('');
 
     if (!normalizedEmail || !password) {
-      Alert.alert('Missing details', 'Please enter both your email and password.');
+      showValidationMessage('Please enter both your email and password.');
       return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      Alert.alert('Invalid email', 'Please enter a valid email address.');
+      showValidationMessage('Please enter a valid email address.');
       return;
     }
 
@@ -86,13 +87,16 @@ export default function LoginScreen() {
           typeof (result?.Message ?? result?.message ?? result?.Error ?? result?.error) === 'string'
             ? (result.Message ?? result.message ?? result.Error ?? result.error)
             : '';
-        const message = /(?:email|user\s*name|username).*(?:invalid|incorrect)|(?:invalid|incorrect).*(?:email|user\s*name|username)/i.test(serverMessage)
+        const emailIsIncorrect = /(?:email|user\s*name|username).*(?:invalid|incorrect|wrong)|(?:invalid|incorrect|wrong).*(?:email|user\s*name|username)/i.test(serverMessage);
+        const passwordIsIncorrect = /password.*(?:invalid|incorrect|wrong|mismatch|not match)|(?:invalid|incorrect|wrong|mismatch|not match).*password/i.test(serverMessage);
+        const genericCredentialFailure = /invalid credentials|incorrect credentials|email or password|username or password|invalid login|login failed|authentication failed/i.test(serverMessage);
+        const message = emailIsIncorrect
           ? 'Email address is incorrect.'
-          : /password.*(?:invalid|incorrect)|(?:invalid|incorrect).*password/i.test(serverMessage)
+          : passwordIsIncorrect || genericCredentialFailure
             ? 'Password is incorrect.'
             : 'Email or password is incorrect.';
         setLoginError(message);
-        Alert.alert('Login failed', message);
+        showValidationMessage(message);
         return;
       }
 

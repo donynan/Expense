@@ -195,6 +195,7 @@ export default function ExpenseDetailScreen() {
     setIsSavingExpense(true);
     try {
       await deleteExpense(expense.id);
+      showToast('Expense deleted successfully.');
       router.replace('/expenses');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Please try again.';
@@ -368,6 +369,7 @@ export default function ExpenseDetailScreen() {
     setDeletingLineItemId(lineItem.id);
     try {
       await deleteLineItem(expense.id, lineItem.id);
+      showToast('Expense line item deleted successfully.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Please try again.';
       if (Platform.OS === 'web') {

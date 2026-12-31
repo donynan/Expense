@@ -65,6 +65,7 @@ export default function AddLineItemScreen() {
     getExpenseById,
     addLineItem,
     updateLineItem,
+    loadExpenseDetails,
     loadExpenseCategories,
   } = useExpenses();
 
@@ -85,6 +86,8 @@ export default function AddLineItemScreen() {
   const [isExtractionMethodPickerOpen, setIsExtractionMethodPickerOpen] = useState(false);
   const [isLoadingCategories, setIsLoadingCategories] = useState(true);
   const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [isLoadingLinePattern, setIsLoadingLinePattern] = useState(true);
+  const [linePatternLoadError, setLinePatternLoadError] = useState<string | null>(null);
   const [cost, setCost] = useState('');
   const [date, setDate] = useState(getTodayDate);
 
@@ -143,8 +146,30 @@ export default function AddLineItemScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      let isActive = true;
+      setIsLoadingLinePattern(true);
+      setLinePatternLoadError(null);
       void refreshCategories();
-    }, [refreshCategories])
+      if (!expenseId) {
+        setIsLoadingLinePattern(false);
+        setLinePatternLoadError('Expense ID is missing.');
+      } else {
+        void loadExpenseDetails(expenseId)
+          .catch(error => {
+            if (isActive) {
+              setLinePatternLoadError(
+                error instanceof Error ? error.message : 'Unable to load line item positions.'
+              );
+            }
+          })
+          .finally(() => {
+            if (isActive) setIsLoadingLinePattern(false);
+          });
+      }
+      return () => {
+        isActive = false;
+      };
+    }, [expenseId, loadExpenseDetails, refreshCategories])
   );
 
   const readImageAsBase64 = async (uri: string): Promise<string | undefined> => {
@@ -693,11 +718,20 @@ export default function AddLineItemScreen() {
             <Text style={styles.label}>Line Pattern ID</Text>
             <TextInput
               style={[styles.input, styles.readOnlyInput]}
-              value={String(nextLinePatternId)}
+              value={
+                isLoadingLinePattern
+                  ? 'Loading...'
+                  : linePatternLoadError
+                    ? 'Unavailable'
+                    : String(nextLinePatternId)
+              }
               editable={false}
               keyboardType="number-pad"
               accessibilityLabel="Assigned line pattern ID"
             />
+            {linePatternLoadError ? (
+              <Text style={styles.categoryError}>{linePatternLoadError}</Text>
+            ) : null}
           </View>
 
           <View style={styles.inputGroup}>
